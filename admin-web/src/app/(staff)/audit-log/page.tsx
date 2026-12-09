@@ -24,6 +24,8 @@ const ACTIONS = [
   "refund.record",
   "refund.approve",
   "refund.reject",
+  "rules.create",
+  "rules.activate",
 ];
 
 // Activity log (Detailed Design 5.3, FR-ADM-09): every staff action, read-only, Admin only.

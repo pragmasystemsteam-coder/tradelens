@@ -6,7 +6,14 @@ import { useMe } from "@/components/layout/AppShell";
 import { LockIcon } from "@/components/ui/Icons";
 import { Tip } from "@/components/ui/Tip";
 import { api } from "@/lib/api";
-import type { ChartTimeframe, Instrument, PatternFilter, SetupDetail } from "@/lib/types";
+import type {
+  ChartTimeframe,
+  Instrument,
+  PatternFilter,
+  ProfileList,
+  ProfileSummary,
+  SetupDetail,
+} from "@/lib/types";
 
 import type { Tool } from "./Chart";
 import { CHART_STYLES, type ChartStyle, isChartStyle } from "./chartStyle";
@@ -117,6 +124,13 @@ export function Workspace({
     preset: "default",
     setupId,
   };
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
+  useEffect(() => {
+    if (!me.entitlements.custom_settings) return;
+    api<ProfileList>("/profiles")
+      .then((r) => setProfiles(r.items))
+      .catch(() => setProfiles([]));
+  }, [me.entitlements.custom_settings]);
   const [layout, setLayout] = useState<Layout>("1");
   const [panels, setPanels] = useState<PanelConfig[]>([first]);
   const [active, setActive] = useState(0);
@@ -550,17 +564,28 @@ export function Workspace({
           }
         />
         <label className="ws-preset">
-          <span className="ws-btn__text">Preset</span>
+          <span className="ws-btn__text">Settings</span>
           <select
             name="preset"
             value={cfg.preset}
             onChange={(e) => update(activeIdx, { preset: e.target.value })}
           >
-            {PRESETS.map((p) => (
-              <option key={p} value={p}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
-              </option>
-            ))}
+            <optgroup label="Presets">
+              {PRESETS.map((p) => (
+                <option key={p} value={p}>
+                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                </option>
+              ))}
+            </optgroup>
+            {profiles.length > 0 && (
+              <optgroup label="My profiles">
+                {profiles.map((p) => (
+                  <option key={p.id} value={`profile:${p.latest_version.id}`}>
+                    {p.name} (v{p.latest_version.version})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <span className="ws-grow" />

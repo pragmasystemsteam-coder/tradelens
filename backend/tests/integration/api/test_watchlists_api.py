@@ -121,3 +121,51 @@ def test_profile_needs_custom_settings(db):
     wid = c.post("/api/v1/watchlists", json={"name": "P"}).json()["id"]
     r = c.get(f"/api/v1/watchlists/{wid}", params={"profile_version_id": "x"})
     assert r.status_code == 403 and r.json()["error"]["details"]["limit_key"] == "custom_settings"
+
+
+def test_watchlist_custom_7_pairs_under_5s(db, request):
+    """A Pro profile applies to the first 7 items only and answers in under 5 s (FR-WATCH-02)."""
+    import time
+    from datetime import UTC, datetime, timedelta
+
+    from tradelens.integrations.fakes.synthetic import SyntheticProvider
+    from tradelens.modules.market_data.candles import to_stored
+    from tradelens.modules.market_data.public import SqlCandleStore, load_instrument_specs
+
+    end = datetime(2026, 11, 13, 21, 0, tzinfo=UTC)
+    provider = SyntheticProvider(load_instrument_specs(request.config.rootpath / "config"),
+                                 lambda: end)  # fmt: skip
+    c, _ = client_for(db, "pro_monthly")
+    codes = [i["code"] for i in c.get("/api/v1/instruments").json()["items"]]
+    with db.begin() as conn:
+        store = SqlCandleStore(conn)
+        for code in codes:
+            bars = provider.fetch(code, "1h", count=600, end=end - timedelta(hours=1))
+            store.add([to_stored(b, code, "1h", "synthetic") for b in bars])
+    wid = c.post("/api/v1/watchlists", json={"name": "Custom"}).json()["id"]
+    for code in codes:
+        assert c.put(f"/api/v1/watchlists/{wid}/items/{code}").status_code == 204
+    made = c.post("/api/v1/profiles", json={"name": "W", "base_preset": "default",
+                                            "settings": {"external_pivot": 8}}).json()  # fmt: skip
+    started = time.monotonic()
+    r = c.get(f"/api/v1/watchlists/{wid}", params={"profile_version_id": made["id"]})
+    took = time.monotonic() - started
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert [i["custom_applied"] for i in items] == [True] * 7 + [False] * (len(items) - 7)
+    custom = items[0]["custom"]
+    assert set(custom) == {"timeframe", "trend", "last_event", "active_zones"}
+    assert custom["timeframe"] == "1h" and custom["trend"] in ("bull", "bear", "neutral")
+    assert items[-1]["custom"] is None
+    assert r.json()["profile"] == {"id": made["id"], "name": "W", "version": 1}
+    assert took < 5.0
+
+
+def test_watchlist_other_users_profile_404(db):
+    c, _ = client_for(db, "pro_monthly")
+    other, _ = client_for(db, "pro_monthly")
+    made = other.post("/api/v1/profiles", json={"name": "Mine", "base_preset": "default",
+                                                "settings": {}}).json()  # fmt: skip
+    wid = c.post("/api/v1/watchlists", json={"name": "X"}).json()["id"]
+    r = c.get(f"/api/v1/watchlists/{wid}", params={"profile_version_id": made["id"]})
+    assert r.status_code == 404

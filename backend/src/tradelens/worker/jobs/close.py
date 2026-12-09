@@ -9,6 +9,12 @@ Runs every 5-minute boundary + ``SCHEDULER_OFFSET_SECONDS`` (2 s):
    states (``analysis.CloseProcessor``). A delayed instrument is never stepped.
 3. Publish ``chart.updated`` per stepped timeframe and ``series.delayed`` / ``series.resumed``
    when an instrument's status changed. The whole pass is timed (NFR-01: under 10 s).
+After ingest an Admin's rule activation is advanced (warm-up, or the switch to the new
+processor; task 3.5b, ``worker.rules_watch``).
+
+4. Evaluate alerts for the instrument in their own transaction (task 3.7) and publish a
+   ``notification`` per in-app alert on ``user:{id}``. An alert failure is logged and never
+   undoes or stops the close.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from tradelens.modules.alerts.public import Fired
 from tradelens.modules.analysis.public import (
     AnalysisStore,
     CandleSource,
@@ -30,11 +37,18 @@ from tradelens.modules.analysis.public import (
     group_rows,
 )
 from tradelens.modules.market_data.public import InstrumentReport
-from tradelens.worker.publish import Publisher, chart_updated, scanner_updated, status_changed
+from tradelens.worker.publish import (
+    Publisher,
+    chart_updated,
+    notification_sent,
+    scanner_updated,
+    status_changed,
+)
 from tradelens.worker.scheduler import next_run_at
 
 log = logging.getLogger("tradelens.worker.close")
 Transaction = Callable[[], AbstractContextManager[tuple[CandleSource, AnalysisStore]]]
+AlertPass = Callable[[str, dict[str, datetime], datetime], list[Fired]]
 
 
 @dataclass(slots=True)
@@ -59,6 +73,8 @@ class CloseJob:
         publisher: Publisher,
         clock: Callable[[], datetime],
         scanner: Callable[[], list[dict[str, Any]]] | None = None,
+        alerts: AlertPass | None = None,
+        rules: Callable[[datetime], CloseProcessor | None] | None = None,
     ) -> None:
         """Wire the job.
 
@@ -70,6 +86,10 @@ class CloseJob:
             clock: UTC clock (frozen in tests).
             scanner: Reads every confirmed setup as ``/setups`` rows (None: no scanner cache,
                 Increment 1).
+            alerts: Evaluates and delivers alerts for one stepped instrument in its own
+                transaction and returns the in-app ones (None: no alerts).
+            rules: Called after ingest with the pass time; warms an Admin's rule activation
+                and returns the new processor when it switches (task 3.5b; None: off).
         """
         self._ingest = ingest
         self._transaction = transaction
@@ -77,6 +97,35 @@ class CloseJob:
         self._pub = publisher
         self._clock = clock
         self._scanner = scanner
+        self._alerts = alerts
+        self._rules = rules
+
+    @property
+    def processor(self) -> CloseProcessor:
+        """The processor of the active rule version (replaced when an activation switches)."""
+        return self._processor
+
+    def _switch_rules(self) -> None:
+        if self._rules is None:
+            return
+        try:
+            switched = self._rules(self._clock())
+        except Exception:
+            log.exception("rule activation check failed; keeping the active version")
+            return
+        if switched is not None:
+            self._processor = switched
+
+    def _run_alerts(self, instrument: str, batch: CloseBatch, now: datetime) -> None:
+        if self._alerts is None:
+            return
+        try:
+            fired = self._alerts(instrument, batch.last_close(), now)
+        except Exception:
+            log.exception("alert evaluation failed", extra={"instrument": instrument})
+            return
+        for f in fired:
+            notification_sent(self._pub, f)
 
     def _publish_scanner(self, report: CloseReport) -> None:
         """Rebuild the scanner cache after a pass that stepped anything (task 2.3)."""
@@ -94,6 +143,7 @@ class CloseJob:
         """Ingest, process and publish; a failing instrument never stops the others."""
         started = time.perf_counter()
         report = CloseReport(self._ingest())
+        self._switch_rules()
         for rep in report.reports:
             now = self._clock()
             status_changed(self._pub, rep.instrument, rep.status, rep.previous_status, now)
@@ -109,6 +159,7 @@ class CloseJob:
             if batch is not None:
                 report.batches[rep.instrument] = batch
                 chart_updated(self._pub, rep.instrument, batch.last_close())
+                self._run_alerts(rep.instrument, batch, now)
         self._publish_scanner(report)
         report.seconds = time.perf_counter() - started
         log.info("close pass done", extra={

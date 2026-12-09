@@ -463,3 +463,93 @@ tr.clickable {
   padding: var(--s6);
   color: var(--text-2);
 }
+
+/* ---------------------------------------------------------------- Day 8: rules, data health, plans */
+.version-list {
+  gap: 0;
+  padding: 0;
+}
+.version-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: var(--s3) var(--s4);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.version-row:first-child {
+  border-top: 0;
+}
+.version-row:hover {
+  background: var(--surface-2);
+}
+.version-row[aria-current="true"] {
+  background: var(--primary-tint);
+}
+.version-row .muted {
+  font-size: 0.82rem;
+}
+textarea {
+  font:
+    0.85rem/1.4 ui-monospace,
+    monospace;
+}
+.health-grid th[scope="row"] {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.88rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.health-grid td {
+  padding: var(--s1);
+}
+.health-cell {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.health-cell--ok {
+  color: var(--bull);
+}
+.health-cell--warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.health-cell--info {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.health-cell--bad {
+  color: var(--bear);
+  border-color: var(--bear);
+}
+.health-cell[aria-pressed="true"] {
+  background: var(--surface-2);
+  border-color: var(--text);
+}
+.plan-card {
+  align-content: start;
+  gap: var(--s2);
+}
+.plan-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.slots {
+  width: 100%;
+  height: 10px;
+}

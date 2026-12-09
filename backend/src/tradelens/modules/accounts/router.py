@@ -61,6 +61,7 @@ from tradelens.modules.accounts.service import (
     update_profile,
     verify_email,
 )
+from tradelens.modules.notifications.public import unread_count
 
 router = APIRouter(prefix="/api/v1", tags=["accounts"])
 DAY_SECONDS = 86_400
@@ -158,7 +159,11 @@ def get_me(
     user = {"id": viewer.user_id, "email": viewer.email, "name": viewer.name,
             "timezone": viewer.timezone, "trading_style": viewer.trading_style,
             "billing_country": viewer.billing_country}  # fmt: skip
-    return {"user": user, **summary(conn, viewer.user_id), "unread_notifications": 0}
+    return {
+        "user": user,
+        **summary(conn, viewer.user_id),
+        "unread_notifications": unread_count(conn, viewer.user_id),
+    }
 
 
 # ---------------------------------------------------------------- sign-up and recovery (task 3.2)

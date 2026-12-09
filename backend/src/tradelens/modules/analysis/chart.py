@@ -69,6 +69,10 @@ PRESET = text(
     "SELECT code, name, settings, settings_hash FROM presets WHERE rule_version = :v"
     " AND code = :code"
 )
+PRESETS = text(
+    "SELECT code, name, settings, settings_hash FROM presets WHERE rule_version = :v"
+    " ORDER BY sort_order, code"
+)
 
 
 def iso(t: datetime | None) -> str | None:
@@ -120,6 +124,13 @@ def find_preset(conn: Connection, rule: OfficialRule, code: str) -> Preset | Non
     constants = rule.settings.to_json()["constants"]
     cfg = Settings.from_json({"user": dict(row["settings"]), "constants": constants})
     return Preset(row["code"], cfg, row["settings_hash"])
+
+
+def list_presets(conn: Connection, rule: OfficialRule) -> list[dict[str, Any]]:
+    """Every preset of the active rule version: ``{code, name, settings, settings_hash}``."""
+    rows = conn.execute(PRESETS, {"v": rule.version}).mappings()
+    return [{"code": r["code"], "name": r["name"], "settings": dict(r["settings"]),
+             "settings_hash": r["settings_hash"]} for r in rows]  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,3 +328,20 @@ def overlays_from_json(doc: Mapping[str, Any]) -> Overlays:
     """Inverse of :func:`overlays_json`."""
     return Overlays(list(doc["events"]), list(doc["zones"]), list(doc["liquidity"]),
                     decode_state(doc.get("state")))  # fmt: skip
+
+
+def custom_summary(ov: Overlays, timeframe: str) -> dict[str, Any]:
+    """Short watchlist summary of one series under a custom profile (FR-WATCH-02).
+
+    Trend is the external trend of the final state; ``last_event`` is the newest structure
+    break; ``active_zones`` counts zones still in an active state.
+    """
+    last = max(ov.events, key=lambda e: e["confirm_time"] or "", default=None)
+    return {
+        "timeframe": timeframe,
+        "trend": ov.state.external.trend if ov.state is not None else "neutral",
+        "last_event": None if last is None else {
+            "type": last["type"], "structure": last["structure"],
+            "direction": last["direction"], "confirm_time": last["confirm_time"]},
+        "active_zones": sum(1 for z in ov.zones if z["state"] in ACTIVE_ZONE_STATES),
+    }  # fmt: skip

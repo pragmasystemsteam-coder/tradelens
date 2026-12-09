@@ -71,3 +71,25 @@ def instrument_rows(conn: Connection) -> list[dict[str, Any]]:
 def series_status_rows(conn: Connection) -> list[dict[str, Any]]:
     """Every series status with its instrument's asset class (``/status/data``)."""
     return [dict(r) for r in conn.execute(STATUS).mappings()]
+
+
+GAP_COUNTS = text(
+    "SELECT instrument, timeframe, count(*) FILTER (WHERE filled_at IS NULL) AS open_gaps,"
+    " count(*) AS gaps FROM data_gaps GROUP BY instrument, timeframe"
+)
+GAPS = text(
+    "SELECT id, gap_from, gap_to, detected_at, filled_at FROM data_gaps"
+    " WHERE instrument = :i AND timeframe = :tf ORDER BY detected_at DESC, id DESC LIMIT :n"
+)
+
+
+def gap_counts(conn: Connection) -> dict[tuple[str, str], dict[str, int]]:
+    """Open and total gaps per series (admin data health)."""
+    return {(r["instrument"], r["timeframe"]): {"open_gaps": r["open_gaps"], "gaps": r["gaps"]}
+            for r in conn.execute(GAP_COUNTS).mappings()}  # fmt: skip
+
+
+def gaps(conn: Connection, instrument: str, timeframe: str, limit: int) -> list[dict[str, Any]]:
+    """Newest gaps of one series first."""
+    rows = conn.execute(GAPS, {"i": instrument, "tf": timeframe, "n": limit}).mappings()
+    return [dict(r) for r in rows]

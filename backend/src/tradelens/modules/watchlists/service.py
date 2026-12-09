@@ -17,11 +17,19 @@ from sqlalchemy import Connection
 from tradelens.core.errors import ApiError, not_found
 from tradelens.core.keys import price_key
 from tradelens.core.limits import Limits
-from tradelens.modules.market_data.public import instrument_rows, series_status_rows
+from tradelens.modules.analysis.public import compute_overlays, custom_summary, official_rule
+from tradelens.modules.customization.public import resolve_version, settings_for
+from tradelens.modules.market_data.public import (
+    instrument_rows,
+    load_last_candles,
+    series_status_rows,
+)
 from tradelens.modules.scanner.public import best_setups
 from tradelens.modules.watchlists import repository
 
 STATUS_TIMEFRAME = "5m"  # the worker writes one status per instrument on the 5m series
+CUSTOM_TIMEFRAME = "1h"  # the watchlist summary under a custom profile (FR-WATCH-02)
+CUSTOM_DEPTH = 600  # candles the engine runs over per item
 
 
 def _conflict(name: str) -> ApiError:
@@ -122,27 +130,42 @@ def detail(
     """``GET /watchlists/{id}``: last price, data status and best setup per instrument.
 
     Raises:
-        ApiError: 404 when not the user's; 403 ``plan_required`` for a profile without
-            ``custom_settings`` (profiles arrive in task 3.7).
+        ApiError: 404 when not the user's (watchlist or profile version); 403
+            ``plan_required`` for a profile without ``custom_settings``.
+
+    With a profile, the first ``custom_watchlist_pairs_max`` entitled items get a short
+    summary computed with it (``custom``); setups and scores stay official (FR-CUST-04).
     """
     wl = _owned(conn, user_id, watchlist_id)
-    if profile_version_id is not None:
-        limits.require_flag("custom_settings")
-        raise not_found("Profile not found")
+    profile = (None if profile_version_id is None else
+               resolve_version(conn, user_id, limits, profile_version_id))  # fmt: skip
     codes = repository.items(conn, wl["id"])
     meta = {r["code"]: r for r in instrument_rows(conn)}
     status = {r["instrument"]: r["status"] for r in series_status_rows(conn)
               if r["timeframe"] == STATUS_TIMEFRAME}  # fmt: skip
     best = best_setups(conn, codes)
+    custom_left = int(limits["custom_watchlist_pairs_max"]) if profile is not None else 0
+    rule = official_rule(conn) if profile is not None else None
+    cfg = settings_for(conn, profile["settings"]) if profile is not None else None
     rows = []
     for code in codes:
         entitled = limits.allows_asset(meta[code]["asset_class"])
+        custom = None
+        if entitled and custom_left > 0 and rule is not None and cfg is not None:
+            custom_left -= 1
+            bars = load_last_candles(conn, code, CUSTOM_TIMEFRAME, CUSTOM_DEPTH)
+            custom = custom_summary(compute_overlays(bars, code, CUSTOM_TIMEFRAME, cfg,
+                                                     rule.version), CUSTOM_TIMEFRAME)  # fmt: skip
         rows.append({
             "instrument": code, "display_name": meta[code]["display_name"],
             "asset_class": meta[code]["asset_class"], "price_scale": meta[code]["price_scale"],
             "available": entitled,
             "last_price": _price(redis, code) if entitled else None,
             "data_status": status.get(code, "ok"),
-            "best_setup": best.get(code) if entitled else None, "custom_applied": False,
+            "best_setup": best.get(code) if entitled else None,
+            "custom_applied": custom is not None, "custom": custom,
         })  # fmt: skip
-    return {"id": wl["id"], "name": wl["name"], "items": rows}
+    return {"id": wl["id"], "name": wl["name"], "items": rows,
+            "profile": None if profile is None else {
+                "id": profile["id"], "name": profile["name"],
+                "version": profile["version"]}}  # fmt: skip

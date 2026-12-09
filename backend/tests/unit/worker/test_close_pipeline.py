@@ -241,3 +241,49 @@ def test_chart_updated_published_per_stepped_timeframe():
     assert {ch for ch, _ in updated} == {"updates:EUR_USD"}
     assert sorted(d["timeframe"] for _, d in updated) == sorted(TFS)
     assert all(d["last_close"] == "2026-11-11T22:00:00Z" for _, d in updated)
+
+
+def test_notification_event():
+    """Alerts delivered by a close are published as ``notification`` on ``user:{id}``."""
+    from tradelens.modules.alerts.public import Fired
+
+    clock = Clock(T0)
+    calls = []
+
+    def alerts(instrument, last_close, now):
+        calls.append((instrument, dict(last_close), now))
+        return [Fired("u-1", 7, "EUR/USD 1H: bullish setup confirmed",
+                      "/chart/EUR_USD/1h?setup=s1", 3)]  # fmt: skip
+
+    job, _, _, redis = pipeline(clock, SyntheticProvider(specs(), clock), {"EUR_USD"})
+    job._alerts = alerts
+    job.run_once()
+    redis.published.clear()
+    clock.now = T0 + FIVE
+    job.run_once()
+    assert calls and calls[-1][0] == "EUR_USD" and "1h" in calls[-1][1]
+    sent = redis.events("notification")
+    assert (
+        "user:u-1",
+        {
+            "id": 7,
+            "title": "EUR/USD 1H: bullish setup confirmed",
+            "link": "/chart/EUR_USD/1h?setup=s1",
+            "unread_count": 3,
+        },
+    ) in sent
+
+
+def test_alert_failure_never_stops_the_close():
+    clock = Clock(T0)
+
+    def broken(*_):
+        raise RuntimeError("boom")
+
+    job, _, _, redis = pipeline(clock, SyntheticProvider(specs(), clock), {"EUR_USD"})
+    job._alerts = broken
+    job.run_once()
+    clock.now = T0 + FIVE
+    report = job.run_once()
+    assert "EUR_USD" in report.batches and report.failed == []
+    assert redis.events("chart.updated")

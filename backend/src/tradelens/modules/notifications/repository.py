@@ -85,3 +85,63 @@ def purge(conn: Connection, sent_before: datetime, failed_before: datetime) -> i
     """Delete sent e-mails before ``sent_before`` and failed ones before ``failed_before``."""
     gone = conn.execute(PURGE_SENT, {"sent_before": sent_before}).rowcount
     return gone + conn.execute(PURGE_FAILED, {"failed_before": failed_before}).rowcount
+
+
+# ---------------------------------------------------------------- in-app notifications
+NOTE_INSERT = text(
+    "INSERT INTO notifications (user_id, title, body, link) VALUES (:u, :title, :body, :link)"
+    " RETURNING id"
+)
+NOTE_UNREAD = text("SELECT count(*) FROM notifications WHERE user_id = :u AND read_at IS NULL")
+NOTE_LIST = text(
+    "SELECT id, title, body, link, created_at, read_at FROM notifications WHERE user_id = :u"
+    " AND (NOT :unread OR read_at IS NULL) AND (CAST(:before AS bigint) IS NULL OR id < :before)"
+    " ORDER BY id DESC LIMIT :limit"
+)
+NOTE_READ = text(
+    "UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = :id AND user_id = :u"
+    " RETURNING id"
+)
+NOTE_READ_ALL = text(
+    "UPDATE notifications SET read_at = now() WHERE user_id = :u AND read_at IS NULL"
+)
+
+
+def insert_note(conn: Connection, user_id: str, title: str, body: str, link: str | None) -> int:
+    """A new unread notification."""
+    row = conn.execute(NOTE_INSERT, {"u": user_id, "title": title, "body": body, "link": link})
+    return int(row.scalar_one())
+
+
+def unread(conn: Connection, user_id: str) -> int:
+    """Unread notifications of the user."""
+    return int(conn.execute(NOTE_UNREAD, {"u": user_id}).scalar_one())
+
+
+def list_notes(conn: Connection, user_id: str, *, unread_only: bool, before: int | None,
+               limit: int) -> list[dict[str, Any]]:  # fmt: skip
+    """Newest first."""
+    rows = conn.execute(NOTE_LIST, {"u": user_id, "unread": unread_only, "before": before,
+                                    "limit": limit})  # fmt: skip
+    return [dict(r) for r in rows.mappings()]
+
+
+def mark_read(conn: Connection, user_id: str, note_id: int) -> bool:
+    """Mark one of the user's notifications read; False when not the user's."""
+    return conn.execute(NOTE_READ, {"id": note_id, "u": user_id}).first() is not None
+
+
+def mark_all_read(conn: Connection, user_id: str) -> None:
+    """Mark every notification of the user read."""
+    conn.execute(NOTE_READ_ALL, {"u": user_id})
+
+
+RECENT = text(
+    "SELECT id, kind, to_email, subject, status, created_at FROM email_outbox"
+    " WHERE user_id = :u ORDER BY id DESC LIMIT 10"
+)
+
+
+def recent(conn: Connection, user_id: str) -> list[dict[str, Any]]:
+    """The user's ten newest outbox rows (development view)."""
+    return [dict(r) for r in conn.execute(RECENT, {"u": user_id}).mappings()]

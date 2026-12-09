@@ -6,9 +6,11 @@ from tradelens.modules.analysis.chart import (
     Overlays,
     Preset,
     compute_overlays,
+    custom_summary,
     decode_state,
     find_preset,
     htf_zones,
+    list_presets,
     official_rule,
     overlays_from_json,
     overlays_json,
@@ -20,6 +22,7 @@ from tradelens.modules.analysis.chart import (
     window_overlays,
 )
 from tradelens.modules.analysis.chart_data import SqlChartSource, chart_payload
+from tradelens.modules.analysis.demo import insert_demo_setup
 from tradelens.modules.analysis.instrument_view import instrument_analysis
 from tradelens.modules.analysis.output_store import SqlAnalysisStore
 from tradelens.modules.analysis.process import (
@@ -27,6 +30,19 @@ from tradelens.modules.analysis.process import (
     CandleSource,
     CloseBatch,
     CloseProcessor,
+)
+from tradelens.modules.analysis.rule_admin import (
+    alert_floor,
+    create_rule_version,
+    list_rule_versions,
+    mark_failed,
+    mark_warmed,
+    open_activation,
+    request_activation,
+    rule_settings,
+    rule_version_detail,
+    switch_active,
+    warm_instrument,
 )
 from tradelens.modules.analysis.scanner_cache import (
     group_rows,
@@ -49,9 +65,11 @@ from tradelens.modules.analysis.setups import (
     SetupScorer,
     scorer_for,
 )
+from tradelens_engine import ALLOWED_VALUES, Settings, SettingsError
 
 __all__ = [
     "ACTIVE_ZONE_STATES",
+    "ALLOWED_VALUES",
     "ActiveRule",
     "AnalysisStore",
     "CandleSource",
@@ -63,32 +81,48 @@ __all__ = [
     "Preset",
     "RuleConfigError",
     "RuleRows",
+    "Settings",
+    "SettingsError",
     "SetupChanges",
     "SetupScorer",
     "SqlAnalysisStore",
     "SqlChartSource",
+    "alert_floor",
     "build_rule_rows",
     "chart_payload",
     "compute_overlays",
+    "create_rule_version",
+    "custom_summary",
     "decode_state",
     "find_preset",
     "group_rows",
     "htf_zones",
+    "insert_demo_setup",
     "instrument_analysis",
+    "list_presets",
+    "list_rule_versions",
     "load_active_rule",
     "load_scanner_rows",
+    "mark_failed",
+    "mark_warmed",
     "official_rule",
     "official_settings",
+    "open_activation",
     "overlays_from_json",
     "overlays_json",
     "provisional_swings",
     "rank",
+    "request_activation",
+    "rule_settings",
+    "rule_version_detail",
     "save_rule_rows",
     "scanner_row",
     "scorer_for",
     "series_setups",
     "series_states",
     "stored_overlays",
+    "switch_active",
     "trend_strip",
+    "warm_instrument",
     "window_overlays",
 ]

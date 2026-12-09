@@ -42,6 +42,7 @@ from tradelens.modules.analysis.public import (
     trend_strip,
     window_overlays,
 )
+from tradelens.modules.customization.public import resolve_version, settings_for
 from tradelens.modules.market_data.public import (
     FormingCandle,
     StoredCandle,
@@ -212,12 +213,14 @@ def chart(
             charts a minute.
     """
     inst = instrument_of(conn, req.instrument, limits)
-    if req.profile_version_id is not None:
-        limits.require_flag("custom_settings")
-        raise not_found("Profile not found")  # custom profiles arrive in task 3.7
     rule = official_rule(conn)
     settings, h, kind = rule.settings, rule.settings_hash, "official"
-    if req.preset is not None:
+    profile: dict[str, Any] | None = None
+    if req.profile_version_id is not None:  # a profile wins over a preset (FR-CUST-03)
+        profile = resolve_version(conn, user_id, limits, req.profile_version_id)
+        settings = settings_for(conn, profile["settings"])
+        h, kind = settings.hash(rule.version), "custom"
+    elif req.preset is not None:
         preset = find_preset(conn, rule, req.preset)
         if preset is None:
             raise validation_error("preset", "unknown")
@@ -257,9 +260,12 @@ def chart(
     return {
         "instrument": req.instrument, "timeframe": req.timeframe,
         "price_scale": inst["price_scale"],
-        "settings": {"kind": kind, "preset": req.preset or "default",
-                     "profile_version_id": None, "rule_version": rule.version,
-                     "settings_hash": h},
+        "settings": {"kind": kind,
+                     "preset": None if profile else (req.preset or "default"),
+                     "profile_version_id": profile["id"] if profile else None,
+                     "profile_name": profile["name"] if profile else None,
+                     "profile_version": profile["version"] if profile else None,
+                     "rule_version": rule.version, "settings_hash": h},
         "status": _status(conn, req.instrument, req.timeframe),
         "candles": [candle_json(c) for c in page], "has_more": more,
         "events": ov.events, "zones": ov.zones, "htf_zones": htf, "liquidity": ov.liquidity,

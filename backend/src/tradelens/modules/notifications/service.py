@@ -12,6 +12,7 @@ the payload once the mail is sent.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -172,3 +173,79 @@ def deliver_due(
 def purge_old_emails(conn: Connection, now: datetime) -> int:
     """Daily retention: sent e-mails after 30 days, failed ones after 90 (DD 2.7)."""
     return repository.purge(conn, now - timedelta(days=30), now - timedelta(days=90))
+
+
+# ---------------------------------------------------------------- in-app notifications
+NOTE_PAGE = 50
+NOTICE = "Scores rank setups by fixed rules. They are not a probability of profit."
+
+
+def _iso(t: datetime | None) -> str | None:
+    return None if t is None else t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# One leading "/" then no backslash, control character or second leading "/": browsers read
+# "//x" and "/\\x" as another site.
+SAFE_LINK = re.compile(r"/(?![/\\])[^\\\x00-\x1f\x7f]*")
+
+
+def notify(conn: Connection, user_id: str, title: str, body: str, link: str | None
+           ) -> tuple[int, int]:  # fmt: skip
+    """Store an in-app notification (``link`` is a relative path only).
+
+    Returns:
+        ``(notification id, unread count)`` for the ``notification`` SSE message.
+
+    Raises:
+        ValueError: When ``link`` is not a relative path.
+    """
+    if link is not None and not SAFE_LINK.fullmatch(link):
+        raise ValueError("notification links are relative paths")
+    note_id = repository.insert_note(conn, user_id, title, body, link)
+    return note_id, repository.unread(conn, user_id)
+
+
+def unread_count(conn: Connection, user_id: str) -> int:
+    """Unread notifications (``/me`` and the bell)."""
+    return repository.unread(conn, user_id)
+
+
+def notifications_page(conn: Connection, user_id: str, *, unread_only: bool = False,
+                       before: int | None = None) -> dict[str, Any]:  # fmt: skip
+    """``GET /notifications``: newest first, 50 a page, with the unread count."""
+    rows = repository.list_notes(conn, user_id, unread_only=unread_only, before=before,
+                                 limit=NOTE_PAGE + 1)  # fmt: skip
+    more = len(rows) > NOTE_PAGE
+    rows = rows[:NOTE_PAGE]
+    items = [{"id": r["id"], "title": r["title"], "body": r["body"], "link": r["link"],
+              "created_at": _iso(r["created_at"]), "read": r["read_at"] is not None}
+             for r in rows]  # fmt: skip
+    return {
+        "items": items,
+        "unread_count": repository.unread(conn, user_id),
+        "next_cursor": str(rows[-1]["id"]) if more and rows else None,
+    }
+
+
+def mark_read(conn: Connection, user_id: str, note_id: int) -> bool:
+    """Mark one notification read; False when it is not the user's."""
+    return repository.mark_read(conn, user_id, note_id)
+
+
+def mark_all_read(conn: Connection, user_id: str) -> None:
+    """Mark every notification read."""
+    repository.mark_all_read(conn, user_id)
+
+
+def recent_outbox(conn: Connection, user_id: str) -> list[dict[str, Any]]:
+    """The user's ten newest e-mails: kind, subject and status only (development view)."""
+    return [
+        {
+            "id": r["id"],
+            "kind": r["kind"],
+            "subject": r["subject"],
+            "status": r["status"],
+            "created_at": _iso(r["created_at"]),
+        }
+        for r in repository.recent(conn, user_id)
+    ]
