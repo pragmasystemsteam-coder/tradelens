@@ -13,7 +13,16 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection
 
@@ -42,6 +51,12 @@ from tradelens.modules.accounts.public import (
     user_card,
 )
 from tradelens.modules.admin.public import audit, audit_page
+from tradelens.modules.analysis.public import (
+    create_rule_version,
+    list_rule_versions,
+    request_activation,
+    rule_version_detail,
+)
 from tradelens.modules.billing.public import (
     Changes,
     PaymentGateway,
@@ -60,6 +75,7 @@ from tradelens.modules.billing.public import (
     settle,
     subscription_history,
 )
+from tradelens.modules.market_data.public import data_health, gap_history
 
 router = APIRouter(prefix="/api/admin/v1", tags=["admin"])
 ADMIN_COOKIE = "__Host-tl_admin"
@@ -427,3 +443,78 @@ def get_audit_log(staff: AdminStaff, conn: Conn,
         cursor=before,
         limit=limit,
     )
+
+
+# ---------------------------------------------------------------- official rules (FR-ADM-10)
+@router.get("/rule-versions")
+def get_rule_versions(staff: AdminStaff, conn: Conn) -> dict[str, Any]:
+    """Every rule version, newest first, with its latest activation request."""
+    return {"items": list_rule_versions(conn)}
+
+
+@router.get("/rule-versions/{version}")
+def get_rule_version(version: Annotated[str, Path(max_length=16)], staff: AdminStaff,
+                     conn: Conn) -> dict[str, Any]:  # fmt: skip
+    """Settings, weights, the four presets and activation history of one version."""
+    return rule_version_detail(conn, version)
+
+
+SettingValue = str | int | None
+
+
+class RuleVersionIn(BaseModel):
+    """``POST /rule-versions``: a new version made from the active one with changes."""
+
+    model_config = ConfigDict(extra="forbid")
+    version: str = Field(min_length=2, max_length=16)
+    note: str = Field(min_length=1, max_length=500)
+    user: dict[str, SettingValue] | None = Field(default=None, max_length=20)
+    weights: dict[str, Any] | None = Field(default=None, max_length=20)
+    presets: dict[str, dict[str, SettingValue]] | None = Field(default=None, max_length=4)
+
+
+@router.post("/rule-versions", status_code=201)
+def post_rule_version(body: RuleVersionIn, staff: AdminStaff, conn: Conn,
+                      clock: Clock) -> dict[str, Any]:  # fmt: skip
+    """Create (not activate) a version; checked like ``config/rules``; audited ``rules.create``."""
+    made = create_rule_version(conn, staff.user_id, version=body.version, note=body.note.strip(),
+                               user=body.user, weights=body.weights,
+                               presets=body.presets)  # fmt: skip
+    audit(conn, staff.user_id, "rules.create", "rule_version", body.version,
+          reason=body.note.strip(), at=clock(),
+          details={"settings_hash": made["settings_hash"], "user": body.user or {},
+                   "weights": body.weights or {}, "presets": body.presets or {}})  # fmt: skip
+    return made
+
+
+class ActivateIn(BaseModel):
+    """``POST /rule-versions/{v}/activate``: a reason is required."""
+
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/rule-versions/{version}/activate", status_code=202)
+def post_activate(version: Annotated[str, Path(max_length=16)], body: ActivateIn,
+                  staff: AdminStaff, conn: Conn, clock: Clock) -> dict[str, Any]:  # fmt: skip
+    """Ask the worker to warm the new hash, then switch at the next close (``rules.activate``)."""
+    now = clock()
+    result = request_activation(conn, version, staff.user_id, body.reason.strip(), now)
+    audit(conn, staff.user_id, "rules.activate", "rule_version", version,
+          reason=body.reason.strip(), at=now, details={"activation_id": result["id"]})  # fmt: skip
+    return result
+
+
+# ---------------------------------------------------------------- data health (FR-ADM-11)
+@router.get("/data-health")
+def get_data_health(staff: AnyStaff, conn: Conn, clock: Clock) -> dict[str, Any]:
+    """The 11 x 5 series grid: status, last candle, delay and open gaps."""
+    return data_health(conn, clock())
+
+
+@router.get("/data-health/{instrument}/{timeframe}")
+def get_data_health_series(instrument: Annotated[str, Path(max_length=16)],
+                           timeframe: Annotated[str, Path(max_length=4)], staff: AnyStaff,
+                           conn: Conn) -> dict[str, Any]:  # fmt: skip
+    """One series with its gap history, newest first."""
+    return gap_history(conn, instrument, timeframe)

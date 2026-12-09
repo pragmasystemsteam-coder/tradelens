@@ -45,7 +45,8 @@ def hexid():
 
 def insert_setup(conn, instrument="EUR_USD", timeframe="1h", direction="bull", combined=70,
                  patterns=("bos", "displacement", "ob"), sessions=("london",), status="confirmed",
-                 confirm_time=None, q=None, c=None, sid=None, counter_trend=False):  # fmt: skip
+                 confirm_time=None, q=None, c=None, sid=None, counter_trend=False,
+                 fvg=None):  # fmt: skip
     """Insert a setup with its break event, OB zone and revision 1; returns its ID."""
     h, sid = official_hash(), sid or hexid()
     t = confirm_time or T0
@@ -68,14 +69,15 @@ def insert_setup(conn, instrument="EUR_USD", timeframe="1h", direction="bull", c
         "INSERT INTO setups (id, instrument, asset_class, timeframe, profile, settings_hash,"
         " rule_version, scoring_version, direction, break_event_id, break_type, patterns,"
         " sessions, spread, q, c, combined, counter_trend, factors, explanation, ob_zone_id,"
-        " invalidation, opposing_level, status, status_time, origin_time, confirm_time)"
+        " fvg_zone_id, invalidation, opposing_level, status, status_time, origin_time,"
+        " confirm_time)"
         " VALUES (:id, :i, :a, :tf, :p, :h, 'r1.0', 's1.0', :d, :ev, 'bos', :pat, :ses, 0, :q,"
-        " :c, :comb, :ct, CAST(:f AS jsonb), 'Bullish break with displacement.', :z, 108000,"
-        " 108300, :st, :t, :o, :t)"),
+        " :c, :comb, :ct, CAST(:f AS jsonb), 'Bullish break with displacement.', :z, :fvg,"
+        " 108000, 108300, :st, :t, :o, :t)"),
         {"id": sid, "i": instrument, "a": ASSET[instrument], "tf": timeframe,
          "p": PROFILE[timeframe], "h": h, "d": direction, "ev": ev, "pat": list(patterns),
          "ses": list(sessions), "q": q, "c": c, "comb": combined, "ct": counter_trend,
-         "f": json.dumps(FACTORS), "z": zone, "st": status, "o": t - timedelta(hours=3),
+         "f": json.dumps(FACTORS), "z": zone, "fvg": fvg, "st": status, "o": t - timedelta(hours=3),
          "t": t})  # fmt: skip
     conn.execute(text(
         "INSERT INTO setup_revisions (setup_id, rev, q, c, combined, status, factors, reason,"

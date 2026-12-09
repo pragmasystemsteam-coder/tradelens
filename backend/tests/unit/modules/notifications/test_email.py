@@ -115,3 +115,15 @@ def test_smtp_transport_starttls_login_send(monkeypatch):
     assert (to, subject, reply_to) == ("trader@example.com", "Verify your email",
                                        "support@tradelens.test")  # fmt: skip
     assert sender == "TradeLens <no-reply@tradelens.test>" and LINK in content
+
+
+def test_alert_email_footer_has_disclaimer():
+    """Every alert e-mail ends with the score notice and the analytics-only line (FR-ALERT-03)."""
+    payload = {"summary": "EUR/USD 1H: bullish setup confirmed, score 72",
+               "link": "https://app.test/chart/EUR_USD/1h?setup=s1"}  # fmt: skip
+    subject, body = compose("alert", payload)
+    assert subject == "TradeLens alert: EUR/USD 1H: bullish setup confirmed, score 72"
+    assert "https://app.test/chart/EUR_USD/1h?setup=s1" in body
+    tail = body.strip().splitlines()[-2:]
+    assert tail[0] == "Scores rank setups by fixed rules. They are not a probability of profit."
+    assert "does not place trades or give investment advice" in tail[1]

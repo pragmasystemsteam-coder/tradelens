@@ -206,3 +206,32 @@ Change request CR-006 groups the client-requested work outside the original plan
 - CHANGELOG had no Day 6 / CR-006 entry; Day 7 is added, Day 6 is not back-filled.
 
 **Tomorrow (Day 8 = original day 13: tasks 3.7 and 3.5b)** Alerts, notifications and custom profiles; rules, data health and the remaining admin screens.
+
+## Day 8 — 9 Dec 2026 (tasks 3.5b and 3.7: official rules, data health and plans in admin; alerts, notifications and custom profiles; original design day 13; branch `day8` from `day7`, not committed)
+
+**Done (test-first: every named test was written and seen failing before the code; screens built after the client approved the Day 8 designs)**
+- 3.5b admin: Official rules (Admin only): list versions, view settings, weights and the four presets, create a new version from the active one (checked against the allowed values; audited `rules.create`), and ask to activate it with a reason (audited `rules.activate`). Activation is staged in a new `rule_activations` table (migration 0005, one open request at a time). The worker's `RulesWatch` warms the new settings hash on every instrument at the start of a close pass (engine output and state only: no setups, no alerts), then switches the live processor at the next close. Alerts never fire for events at or before the warm-up time. Data health (Support and Admin): the 11 × 5 series grid with last candle, delay and open gaps, and one series' gap history. Plans and offer: read-only prices per currency, whether checkout is live, founder slots used of 100.
+- 3.7 alerts: templates `setup_confirmed`, `enter_ob`, `enter_fvg`, `mitigation_50`, `setup_invalidated`, `score_threshold`; pause, resume and delete; Free 3 / Pro 20 active rules; rules stop while their series is delayed; one alert per event per rule with a cooldown; delivery in the app and by e-mail through the outbox; history kept 90 days and kept after a rule is deleted. The close job evaluates alerts after `chart_updated`; an alert failure is logged and never stops the close.
+- 3.7 notifications: the bell in the top bar with the unread count from `/me`, kept live by the `notification` SSE message on the user's channel, a dropdown of the newest five, "Mark all read", a short toast, and `/notifications` with paging and an unread filter.
+- 3.7 custom profiles (Pro): up to 3 profiles with immutable versions, Basic/Advanced editor with only the listed values, "Save as version N", "Reset to official", delete (refused while alerts use it), a "Custom settings" badge on charts and watchlists, and a dialog to move linked alerts to the new version. Zone alerts can be pinned to a profile version and run that version over 600 candles; setup and score alerts always use the official settings, and so does the scanner. Watchlists can show a profile's 1H trend and active zones for the first 7 pairs.
+- Screens (Night Desk): `/alerts`, `/alerts/history`, `/notifications`, `/settings`, watchlist settings column, bell and toast; admin-web Rules, Data health and Plans.
+- Development only (E2E-5): `POST /api/v1/dev/fake-close` stores a confirmed setup now and evaluates alerts as a close would; `GET /api/v1/dev/outbox` lists the signed-in user's queued e-mails. Both are mounted only with `APP_ENV=development` and also answer 404 otherwise.
+
+**Decisions** customization sits above analysis in the import layers (engine types reach it through `analysis.public`); profile alerts accept zone templates only; a zone minimum score of 0 means any zone; the fake close runs in the API process; rule warm-up writes engine output and state (needed for charts and the setups foreign keys) but never setups or alerts; the bell always opens the SSE stream with the user channel.
+
+**Result** ruff + format clean (330 files); mypy engine 31 / backend 143 files clean; import-linter 8 kept; `pytest` **582 passed, 210 skipped**; `scripts/test_db.py` **244 passed**; web typecheck, lint, 42 unit tests and build clean; admin-web typecheck, lint, 3 unit tests and build clean; **E2E 17 passed** (new: E2E-4 custom profile, E2E-5 alert on a fake close, admin rules/data health/plans).
+
+**Reviews** ecc:code-reviewer: 0 critical, 0 high. ecc:security-reviewer: 0 critical, 0 high (no IDOR found on alerts, notifications, profiles or profile versions; admin endpoints role-checked and audited; dev endpoints double-gated). Medium fixed test-first: notification links like `/\evil.example` passed the relative-path check (backend and web now refuse backslashes and control characters).
+
+**Found while testing** The E2E seed looked for a live zone in the newest 300 synthetic candles, which depends on the hour (USD/JPY had no bullish one): it now looks back 500 candles and flips the direction when none points the planned way. Staff sign-in codes are single use, so the new admin E2E waits for a fresh 30-second window after E2E-6.
+
+**Problems / open (review mediums, logged, not fixed today)**
+- A delayed series keeps a rule activation `pending`, re-warms every instrument each pass and blocks other activations; there is no cancel. Fix next: warm only what is missing, and an Admin cancel.
+- Profile zone alerts see only a zone's latest state in the two-bar window: a touch followed by full mitigation in that window does not fire `enter_ob`/`enter_fvg`.
+- Moving alerts to a new profile version can repeat an alert for a transition already sent under the old version.
+- An alert can be pinned to a deleted profile's version; a downgraded Free user cannot edit a rule pinned to a profile, even to unpin it; edits leave `suspended_reason` until the next limit recompute.
+- `APP_ENV` defaults to development, which mounts the dev routes if a deploy forgets it (doctor and the 3.10 production checks will refuse this).
+- Rule-version JSON has no size or depth cap beyond FastAPI's (admin only, validated after); a profile watchlist runs up to 7 engine passes per request with no cache.
+- The admin Plans page has no billing-country table or per-plan limits (not in the API yet); "New from active" takes changes as JSON.
+
+**Tomorrow (Day 9: 3.8, 3.9, 3.10 and Analyse mode)** Designs for System status and the public pages need approval first.

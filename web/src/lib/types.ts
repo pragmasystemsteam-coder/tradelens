@@ -27,6 +27,7 @@ export interface Me {
   plan: { code: string; name: string };
   entitlements: Entitlements;
   subscription: { status: string; trial_ends_at: string | null } | null;
+  unread_notifications?: number;
 }
 
 export interface SetupRow {
@@ -127,7 +128,14 @@ export interface ChartPayload {
   instrument: string;
   timeframe: ChartTimeframe;
   price_scale: number;
-  settings: { kind: string; preset: string; rule_version: string };
+  settings: {
+    kind: string;
+    preset: string | null;
+    rule_version: string;
+    profile_version_id?: string | null;
+    profile_name?: string | null;
+    profile_version?: number | null;
+  };
   status: { state: string; delayed_since: string | null; last_candle_time: string | null };
   candles: Candle[];
   has_more: boolean;
@@ -181,6 +189,18 @@ export interface WatchlistItem {
     timeframe: SetupTimeframe;
     direction: Direction;
     combined: number;
+  } | null;
+  custom_applied?: boolean;
+  custom?: {
+    timeframe: string;
+    trend: "bull" | "bear" | "neutral";
+    last_event: {
+      type: string;
+      structure: string;
+      direction: Direction;
+      confirm_time: string;
+    } | null;
+    active_zones: number;
   } | null;
 }
 
@@ -263,4 +283,104 @@ export interface PatternFilter {
   patterns: string[];
   match: "any" | "all";
   others: "fade" | "hide";
+}
+
+// ---------------------------------------------------------------- alerts (task 3.7)
+export type AlertTemplate =
+  | "setup_confirmed"
+  | "enter_ob"
+  | "enter_fvg"
+  | "mitigation_50"
+  | "setup_invalidated"
+  | "score_threshold";
+
+export interface AlertRule {
+  id: string;
+  template: AlertTemplate;
+  instruments: string[];
+  timeframe: SetupTimeframe;
+  direction: Direction | null;
+  min_score: number;
+  cooldown_minutes: number;
+  paused: boolean;
+  inactive_reason: string | null;
+  profile_version_id: string | null;
+  profile: { id: string; name: string; version: number } | null;
+  suspended_instruments: string[];
+  created_at: string;
+}
+
+export interface AlertList {
+  items: AlertRule[];
+  limits: { max_alert_rules: number; active: number };
+}
+
+export interface AlertHistoryItem {
+  id: number;
+  sent_at: string;
+  channel: "in_app" | "email";
+  status: string;
+  reason: string | null;
+  rule: { id: string | null; template: AlertTemplate; timeframe: string; deleted: boolean };
+  event: {
+    type: string;
+    instrument: string;
+    timeframe: string;
+    direction: Direction | null;
+    summary: string;
+    setup_id: string | null;
+  };
+}
+
+export interface NotificationItem {
+  id: number;
+  title: string;
+  body: string;
+  link: string | null;
+  created_at: string;
+  read: boolean;
+}
+
+export interface NotificationPage {
+  items: NotificationItem[];
+  unread_count: number;
+  next_cursor: string | null;
+}
+
+// ---------------------------------------------------------------- custom settings (task 3.7)
+export type SettingValue = string | number | null;
+export type UserSettings = Record<string, SettingValue>;
+
+export interface PresetsPayload {
+  rule_version: string;
+  presets: { code: string; name: string; settings: UserSettings }[];
+  schema: Record<string, { allowed: SettingValue[]; mode: "basic" | "advanced" }>;
+}
+
+export interface ProfileVersion {
+  id: string;
+  version: number;
+  settings: UserSettings;
+  settings_hash: string;
+  created_at: string;
+  linked_alerts?: number;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  created_at: string;
+  latest_version: ProfileVersion;
+}
+
+export interface ProfileList {
+  items: ProfileSummary[];
+  limits: { max_profiles: number; used: number };
+}
+
+export interface ProfileDetail {
+  id: string;
+  name: string;
+  created_at: string;
+  versions: ProfileVersion[];
 }

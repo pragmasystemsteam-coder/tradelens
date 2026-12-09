@@ -229,7 +229,9 @@ export function Panel(props: Props) {
     const mine = ++seq.current;
     try {
       const body = await api<ChartPayload>(`/charts/${instrument}/${timeframe}`, {
-        query: { preset: preset === "default" ? undefined : preset, setup: setupId },
+        query: preset.startsWith("profile:")
+          ? { profile_version_id: preset.slice("profile:".length), setup: setupId }
+          : { preset: preset === "default" ? undefined : preset, setup: setupId },
       });
       if (mine !== seq.current) return;
       setPayload(body);
@@ -450,7 +452,14 @@ export function Panel(props: Props) {
           </span>
         )}
         {payload && payload.settings.kind !== "official" && (
-          <span className="badge">Custom settings</span>
+          <span className="badge badge--custom" data-testid="custom-settings-badge">
+            Custom settings
+            {payload.settings.profile_name
+              ? `: ${payload.settings.profile_name} v${payload.settings.profile_version}`
+              : payload.settings.preset
+                ? `: ${payload.settings.preset} preset`
+                : ""}
+          </span>
         )}
         {style === "heikin" && (
           <span className="badge" title="Heikin Ashi candles are smoothed, not real prices">

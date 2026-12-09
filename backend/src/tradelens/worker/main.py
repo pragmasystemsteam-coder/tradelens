@@ -36,7 +36,9 @@ from tradelens.core.redis import create_redis
 from tradelens.integrations.email import build_email_transport
 from tradelens.integrations.providers import build_candle_provider
 from tradelens.integrations.razorpay.client import RazorpayGateway
+from tradelens.modules.alerts.public import Fired, evaluate_close, evaluate_profiles
 from tradelens.modules.analysis.public import (
+    ActiveRule,
     CloseProcessor,
     InstrumentMeta,
     SqlAnalysisStore,
@@ -62,6 +64,7 @@ from tradelens.worker.prices import (
     run_stale_watch,
 )
 from tradelens.worker.publish import Publisher
+from tradelens.worker.rules_watch import RulesWatch
 
 DEFAULT_CONFIG_DIR = "config"
 DEFAULT_HISTORY = 2500
@@ -142,25 +145,45 @@ def build_close_job(env: Mapping[str, str], engine: Engine, publisher: Publisher
     with engine.connect() as conn:
         rule = load_active_rule(conn)
     specs = load_instrument_specs(Path(env.get("CONFIG_DIR", DEFAULT_CONFIG_DIR)))
-    scorer = scorer_for(
-        rule.weights,
-        rule.settings.counter_trend,
-        {s.code: InstrumentMeta(s.asset_class, s.price_scale, s.normal_spread) for s in specs},
-    )
-    processor = CloseProcessor(rule.settings, rule.version, scorer)
+    metas = {s.code: InstrumentMeta(s.asset_class, s.price_scale, s.normal_spread) for s in specs}
+
+    def make_processor(active: ActiveRule) -> CloseProcessor:
+        scorer = scorer_for(active.weights, active.settings.counter_trend, metas)
+        return CloseProcessor(active.settings, active.version, scorer)
 
     def scanner_rows() -> list[dict[str, Any]]:
+        current = job.processor  # replaced when an Admin's activation switches (task 3.5b)
+        high = current.scorer.weights.high_quality if current.scorer is not None else 0
         with engine.connect() as conn:
-            return load_scanner_rows(conn, processor.settings_hash, scorer.weights.high_quality)
+            return load_scanner_rows(conn, current.settings_hash, high)
 
-    return CloseJob(
+    rules = RulesWatch(
+        begin=engine.begin,
+        transaction=lambda: sql_transaction(engine),
+        instruments=[s.code for s in specs],
+        make_processor=make_processor,
+    )
+
+    app_url = AppConfig.from_env(env).app_url
+
+    def alert_pass(instrument: str, last_close: dict[str, datetime], now: datetime
+                   ) -> list[Fired]:  # fmt: skip
+        steps = list(last_close.items())
+        with engine.begin() as conn:
+            fired = evaluate_close(conn, instrument, steps, now, app_url=app_url)
+            return fired + evaluate_profiles(conn, instrument, steps, now, app_url=app_url)
+
+    job = CloseJob(
         ingest=lambda: run_ingest_once(engine, service, utc_now),
         transaction=lambda: sql_transaction(engine),
-        processor=processor,
+        processor=make_processor(rule),
         publisher=publisher,
         clock=utc_now,
         scanner=scanner_rows,
+        alerts=alert_pass,
+        rules=rules.tick,
     )
+    return job
 
 
 def build_gateway(env: Mapping[str, str]) -> PaymentGateway:

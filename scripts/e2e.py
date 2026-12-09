@@ -127,6 +127,12 @@ def seed_data() -> dict[str, str]:
         create_account(conn, "free@e2e.test", "customer", hasher.hash(password))
         pro = create_account(conn, "pro@e2e.test", "customer", hasher.hash(password))
         create_manual_subscription(conn, pro, "pro_monthly")
+        for extra_pro in ("profiles@e2e.test", "alerts@e2e.test"):  # E2E-4, E2E-5
+            create_manual_subscription(
+                conn,
+                create_account(conn, extra_pro, "customer", hasher.hash(password)),
+                "pro_monthly",
+            )
         rule = official_rule(conn)
         store = SqlCandleStore(conn)
         for code, asset, direction, combined in SETUPS:
@@ -146,13 +152,23 @@ def seed_data() -> dict[str, str]:
                                 instrument=code, rule_version=rule.version)  # fmt: skip
             batch = CloseBatch(code, rule.settings_hash, rule.version, result, asset_class=asset)
             SqlAnalysisStore(conn).save_batch(batch)
-            p = {"i": code, "h": rule.settings_hash, "d": direction, "r": rows[-300].open_time}
-            zone = conn.execute(text(
-                "SELECT id, low, high, confirm_time, origin_time FROM zones WHERE instrument = :i"
-                " AND timeframe = '1h' AND settings_hash = :h AND direction = :d"
-                " AND state IN ('confirmed','touched','mitigated_50','filled')"
-                " AND confirm_time >= :r"
-                " ORDER BY confirm_time DESC LIMIT 1"), p).mappings().one()  # fmt: skip
+            zone = None
+            # Synthetic data depends on the hour: if no live zone points this way, flip it.
+            for side in (direction, "bear" if direction == "bull" else "bull"):
+                p = {"i": code, "h": rule.settings_hash, "d": side,
+                     "r": rows[-500].open_time}  # fmt: skip
+                zone = conn.execute(text(
+                    "SELECT id, low, high, confirm_time, origin_time FROM zones"
+                    " WHERE instrument = :i AND timeframe = '1h' AND settings_hash = :h"
+                    " AND direction = :d"
+                    " AND state IN ('confirmed','touched','mitigated_50','filled')"
+                    " AND confirm_time >= :r"
+                    " ORDER BY confirm_time DESC LIMIT 1"), p).mappings().first()  # fmt: skip
+                if zone is not None:
+                    break
+            if zone is None:
+                raise SystemExit(f"E2E seed: no live zone for {code}")
+            direction = p["d"]
             event = conn.execute(text(
                 "SELECT id FROM market_events WHERE instrument = :i AND timeframe = '1h'"
                 " AND settings_hash = :h AND type IN ('bos','choch') AND direction = :d"
@@ -191,7 +207,8 @@ def seed_data() -> dict[str, str]:
     return {"E2E_PASSWORD": password, "E2E_FREE_EMAIL": "free@e2e.test",
             "E2E_PRO_EMAIL": "pro@e2e.test", "E2E_BULL_SETUP": made[0],
             "E2E_REFUND_EMAIL": "refund@e2e.test", "E2E_UPGRADE_EMAIL": "upgrade@e2e.test",
-            "E2E_MONTHLY_PLAN_ID": monthly_id,
+            "E2E_MONTHLY_PLAN_ID": monthly_id, "E2E_PROFILES_EMAIL": "profiles@e2e.test",
+            "E2E_ALERTS_EMAIL": "alerts@e2e.test",
             **staff}  # fmt: skip
 
 

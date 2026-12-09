@@ -9,13 +9,28 @@ import { WarnIcon } from "@/components/ui/Icons";
 import { ProLock } from "@/components/ui/ProLock";
 import { api, ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/price";
-import type { Instrument, Watchlist, WatchlistItem } from "@/lib/types";
+import type {
+  Instrument,
+  ProfileList,
+  ProfileSummary,
+  Watchlist,
+  WatchlistItem,
+} from "@/lib/types";
 
-type Detail = { id: string; name: string; items: WatchlistItem[] };
+type Detail = {
+  id: string;
+  name: string;
+  items: WatchlistItem[];
+  profile?: { id: string; name: string; version: number } | null;
+};
+
+const TREND: Record<string, string> = { bull: "▲ Up", bear: "▼ Down", neutral: "Ranging" };
 
 // Watchlists with last price, best setup and data status (FR-WATCH-01, FR-WATCH-02).
 export function WatchlistsPage() {
-  useMe();
+  const me = useMe();
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
+  const [profileVersion, setProfileVersion] = useState("");
   const [lists, setLists] = useState<Watchlist[]>([]);
   const [limits, setLimits] = useState<{ max_watchlists: number | null } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -36,14 +51,23 @@ export function WatchlistsPage() {
   }, []);
 
   const loadDetail = useCallback(async () => {
-    if (selected) setDetail(await api<Detail>(`/watchlists/${selected}`));
+    if (selected)
+      setDetail(
+        await api<Detail>(`/watchlists/${selected}`, {
+          query: { profile_version_id: profileVersion || undefined },
+        }),
+      );
     else setDetail(null);
-  }, [selected]);
+  }, [selected, profileVersion]);
 
   useEffect(() => {
     void loadLists();
     void api<{ items: Instrument[] }>("/instruments").then((r) => setInstruments(r.items));
-  }, [loadLists]);
+    if (me.entitlements.custom_settings)
+      api<ProfileList>("/profiles")
+        .then((r) => setProfiles(r.items))
+        .catch(() => setProfiles([]));
+  }, [loadLists, me.entitlements.custom_settings]);
 
   useEffect(() => {
     void loadDetail();
@@ -150,6 +174,28 @@ export function WatchlistsPage() {
           <>
             <div className="watchlist-main__head">
               <h2>{detail.name}</h2>
+              {detail.profile && (
+                <span className="badge badge--custom" data-testid="custom-settings-badge">
+                  Custom settings: {detail.profile.name} v{detail.profile.version}
+                </span>
+              )}
+              {profiles.length > 0 && (
+                <label>
+                  Settings
+                  <select
+                    name="watchlist_settings"
+                    value={profileVersion}
+                    onChange={(e) => setProfileVersion(e.target.value)}
+                  >
+                    <option value="">Official</option>
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.latest_version.id}>
+                        {p.name} (v{p.latest_version.version})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Add instrument
                 <select value="" onChange={(e) => void add(e.target.value)}>
@@ -178,6 +224,7 @@ export function WatchlistsPage() {
                       <th scope="col">Instrument</th>
                       <th scope="col">Last</th>
                       <th scope="col">Best setup</th>
+                      {detail.profile && <th scope="col">Custom (1H)</th>}
                       <th scope="col">Data</th>
                       <th scope="col">
                         <span className="sr-only">Actions</span>
@@ -207,6 +254,24 @@ export function WatchlistsPage() {
                             <span className="muted">No setup</span>
                           )}
                         </td>
+                        {detail.profile && (
+                          <td data-testid="custom-cell">
+                            {it.custom ? (
+                              <span>
+                                {TREND[it.custom.trend] ?? it.custom.trend} ·{" "}
+                                {it.custom.active_zones} active{" "}
+                                {it.custom.active_zones === 1 ? "zone" : "zones"}
+                              </span>
+                            ) : (
+                              <span
+                                className="muted"
+                                title="Custom settings apply to the first 7 pairs"
+                              >
+                                Official only
+                              </span>
+                            )}
+                          </td>
+                        )}
                         <td>
                           {it.data_status === "ok" ? (
                             <span className="data-ok">OK</span>

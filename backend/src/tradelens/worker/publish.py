@@ -15,7 +15,14 @@ from typing import Any, Protocol
 
 from redis.exceptions import RedisError
 
-from tradelens.core.keys import DATA_CHANNEL, SCANNER_CHANNEL, scanner_key, updates_channel
+from tradelens.core.keys import (
+    DATA_CHANNEL,
+    SCANNER_CHANNEL,
+    scanner_key,
+    updates_channel,
+    user_channel,
+)
+from tradelens.modules.alerts.public import Fired, notification_data
 
 log = logging.getLogger("tradelens.worker.publish")
 TIMEFRAMES = ("5m", "15m", "1h", "4h", "1d")
@@ -96,3 +103,8 @@ def status_changed(
     for tf in TIMEFRAMES:
         send(publisher, DATA_CHANNEL, event,
              {"instrument": instrument, "timeframe": tf, "since": iso(since)})  # fmt: skip
+
+
+def notification_sent(publisher: Publisher, fired: Fired) -> None:
+    """``notification`` on ``user:{id}`` for one in-app alert (task 3.7; the bell and toast)."""
+    send(publisher, user_channel(fired.user_id), "notification", notification_data(fired))

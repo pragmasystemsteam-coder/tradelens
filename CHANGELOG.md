@@ -5,6 +5,25 @@ versions follow the increments (0.1 = Increment 1, 0.2 = Increment 2, 1.0 = Rele
 
 ## [Unreleased]
 
+### Added (Day 8, 9 Dec 2026; tasks 3.5b, 3.7)
+- Alerts (`/api/v1/alerts`): six templates, pause/resume/delete, Free 3 / Pro 20 active rules, stop while data is
+  delayed, cooldown, one delivery per event per rule, in-app and e-mail (outbox) delivery, 90-day history kept after a
+  rule is deleted. The close job evaluates alerts after each close; failures never stop the close.
+- Notifications: `/api/v1/notifications` (paging, unread filter, mark read, mark all read), unread count in `/me`,
+  `notification` SSE message on the user channel; web bell, toast and `/notifications`.
+- Custom settings profiles (Pro): up to 3 profiles, immutable versions, Basic/Advanced editor, Reset to official,
+  move linked alerts to a new version; profile charts and watchlists with a "Custom settings" badge; zone alerts
+  pinned to a profile version. The scanner and setup alerts stay on the official settings.
+- Admin: Official rules (versions, settings, weights, presets, create from active, activate with a reason; Admin only;
+  audited), Data health (11 x 5 grid, gap history), Plans and offer (read-only, founder slots).
+- Worker `RulesWatch`: warms a newly activated rule version (no setups or alerts from history), then switches at the
+  next close. Migration 0005 `rule_activations`.
+- Development only: `POST /api/v1/dev/fake-close`, `GET /api/v1/dev/outbox`. E2E-4, E2E-5 and admin operations E2E.
+
+### Changed (Day 8)
+- Notification links must be a same-site path with no backslash or control character (backend and web).
+- E2E seed picks a live zone over 500 candles and flips the setup direction when none points the planned way.
+
 ### Added (Day 7, 22 Nov 2026; tasks 3.3, 3.4, 3.5a, 3.6)
 - Razorpay checkout (test mode) through a `PaymentGateway` port (`integrations/razorpay`, httpx, no SDK):
   `GET /plans`, `GET /billing/subscription`, `POST /billing/checkout` (Idempotency-Key, price only from

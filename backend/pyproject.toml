@@ -53,8 +53,8 @@ containers = ["tradelens.modules"]
 layers = [
   "(admin) | (monitoring)",
   "(alerts) | (charts) | (watchlists)",
-  "(scanner)",
-  "(analysis) | (customization)",
+  "(scanner) | (customization)",
+  "(analysis)",
   "(billing)",
   "(accounts) | (market_data) | (realtime)",
   "(notifications)",

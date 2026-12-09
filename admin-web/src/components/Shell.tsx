@@ -19,6 +19,9 @@ export function useStaff(): StaffUser {
 const NAV = [
   { href: "/customers", label: "Customers", admin: false },
   { href: "/refunds", label: "Refunds", admin: false },
+  { href: "/plans", label: "Plans", admin: false },
+  { href: "/rules", label: "Rules", admin: true },
+  { href: "/data-health", label: "Data health", admin: false },
   { href: "/audit-log", label: "Activity log", admin: true },
 ];
 

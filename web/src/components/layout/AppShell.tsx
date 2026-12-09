@@ -15,6 +15,7 @@ import {
 
 import { Footer } from "@/components/ui/Footer";
 import {
+  BellIcon,
   CandleIcon,
   ListIcon,
   LockIcon,
@@ -25,6 +26,8 @@ import {
 import { ThemeSwitch } from "@/components/ui/ThemeSwitch";
 import { api, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
+
+import { NotificationBell } from "./NotificationBell";
 
 type Session = { me: Me; refresh: () => Promise<void> };
 const SessionContext = createContext<Session | null>(null);
@@ -59,6 +62,7 @@ const TABS = [
   { href: "/scanner", label: "Scanner", icon: ScanIcon },
   { href: "/chart", label: "Charts", icon: CandleIcon },
   { href: "/watchlists", label: "Watchlists", icon: ListIcon },
+  { href: "/alerts", label: "Alerts", icon: BellIcon },
   { href: "/methodology", label: "More", icon: MoreIcon },
 ];
 
@@ -163,6 +167,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="live__label">{live ? "Live" : "Reconnecting…"}</span>
             <span className="sr-only">{live ? "" : "Live updates paused"}</span>
           </span>
+          <NotificationBell
+            initialUnread={me.unread_notifications ?? 0}
+            timeZone={me.user.timezone}
+          />
           <span
             className={isPro ? "plan-chip plan-chip--pro" : "plan-chip"}
             data-testid="plan-chip"
@@ -198,6 +206,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
                 <Link className="link-button" href="/account/subscription">
                   Subscription and payments
+                </Link>
+                <Link className="link-button" href="/settings">
+                  Chart settings and profiles
                 </Link>
                 <Link className="link-button" href="/methodology">
                   How scores work
