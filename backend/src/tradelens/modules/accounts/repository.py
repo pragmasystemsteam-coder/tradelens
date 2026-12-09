@@ -223,3 +223,75 @@ def purge_user(conn: Connection, user_id: str, now: datetime) -> None:
     """Delete a user's personal data and scrub the user row."""
     for statement in PURGE:
         conn.execute(statement, {"id": user_id, "now": now})
+
+
+PURGE_SESSIONS = text("DELETE FROM sessions WHERE expires_at < :before OR revoked_at < :before")
+PURGE_TOKENS = text("DELETE FROM email_tokens WHERE expires_at < :before")
+
+
+def purge_sessions_and_tokens(conn: Connection, before: datetime) -> int:
+    """Delete sessions and e-mail tokens that ended before ``before``."""
+    gone = conn.execute(PURGE_SESSIONS, {"before": before}).rowcount
+    return gone + conn.execute(PURGE_TOKENS, {"before": before}).rowcount
+
+
+# ---------------------------------------------------------------- staff sessions (task 3.5a)
+INSERT_ADMIN_SESSION = text(
+    "INSERT INTO sessions (id, user_id, kind, created_at, last_seen_at, expires_at, user_agent)"
+    " VALUES (:id, :user_id, 'admin', :now, :now, :expires_at, :user_agent)"
+)
+SELECT_ADMIN_SESSION = text(
+    f"SELECT s.id AS session_id, s.expires_at, s.revoked_at, {USER_COLUMNS}"  # noqa: S608
+    " FROM sessions s JOIN users u ON u.id = s.user_id"
+    " WHERE s.id = :id AND s.kind = 'admin' AND u.deleted_at IS NULL"
+)
+SELECT_TOTP = text("SELECT totp_secret_enc FROM users WHERE id = :id")
+SET_TOTP = text("UPDATE users SET totp_secret_enc = :enc WHERE id = :id")
+
+
+def insert_admin_session(conn: Connection, sid: str, user_id: str, now: datetime,
+                         expires_at: datetime, user_agent: str | None) -> None:  # fmt: skip
+    """Store a staff session (absolute expiry; never slid)."""
+    params = {"id": sid, "user_id": user_id, "now": now, "expires_at": expires_at,
+              "user_agent": user_agent}  # fmt: skip
+    conn.execute(INSERT_ADMIN_SESSION, params)
+
+
+def find_admin_session(conn: Connection, sid: str) -> dict[str, Any] | None:
+    """A staff session with its user (``kind = 'admin'`` only)."""
+    row = conn.execute(SELECT_ADMIN_SESSION, {"id": sid}).mappings().first()
+    return None if row is None else dict(row)
+
+
+def totp_secret_enc(conn: Connection, user_id: str) -> str | None:
+    """The encrypted TOTP secret of a user."""
+    found = conn.execute(SELECT_TOTP, {"id": user_id}).scalar()
+    return None if found is None else str(found)
+
+
+def set_totp_secret(conn: Connection, user_id: str, encrypted: str) -> None:
+    """Store an encrypted TOTP secret."""
+    conn.execute(SET_TOTP, {"id": user_id, "enc": encrypted})
+
+
+SEARCH_USERS = text(
+    "SELECT id, email, name, role, billing_country, created_at, email_verified_at FROM users"
+    " WHERE deleted_at IS NULL AND email ILIKE :pattern ESCAPE '\\' ORDER BY email LIMIT :limit"
+)
+SELECT_USER_CARD = text(
+    "SELECT id, email, name, role, billing_country, timezone, created_at, email_verified_at"
+    " FROM users WHERE id = :id AND deleted_at IS NULL"
+)
+
+
+def search_users(conn: Connection, fragment: str, limit: int) -> list[dict[str, Any]]:
+    """Live users whose e-mail contains ``fragment`` (LIKE wildcards escaped)."""
+    escaped = fragment.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = conn.execute(SEARCH_USERS, {"pattern": f"%{escaped}%", "limit": limit}).mappings()
+    return [dict(r) for r in rows]
+
+
+def user_card(conn: Connection, user_id: str) -> dict[str, Any] | None:
+    """A live user's profile for staff (never the password hash or secrets)."""
+    row = conn.execute(SELECT_USER_CARD, {"id": user_id}).mappings().first()
+    return None if row is None else dict(row)

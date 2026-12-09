@@ -73,3 +73,15 @@ def mark_retry(conn: Connection, row_id: int, at: datetime, error: str) -> None:
 def mark_failed(conn: Connection, row_id: int, now: datetime, error: str) -> None:
     """No attempts left."""
     conn.execute(MARK_FAILED, {"id": row_id, "now": now, "error": error})
+
+
+PURGE_SENT = text("DELETE FROM email_outbox WHERE status = 'sent' AND sent_at < :sent_before")
+PURGE_FAILED = text(
+    "DELETE FROM email_outbox WHERE status = 'failed' AND failed_at < :failed_before"
+)
+
+
+def purge(conn: Connection, sent_before: datetime, failed_before: datetime) -> int:
+    """Delete sent e-mails before ``sent_before`` and failed ones before ``failed_before``."""
+    gone = conn.execute(PURGE_SENT, {"sent_before": sent_before}).rowcount
+    return gone + conn.execute(PURGE_FAILED, {"failed_before": failed_before}).rowcount

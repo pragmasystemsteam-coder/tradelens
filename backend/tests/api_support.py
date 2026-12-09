@@ -45,10 +45,11 @@ def make_config(database_url="", **overrides):
     return AppConfig(**values)
 
 
-def make_app(engine, clock=None, redis=None, **overrides):
+def make_app(engine, clock=None, redis=None, gateway=None, jwks=None, **overrides):
     clock = clock or Clock()
     redis = redis or FakeRedis(clock=lambda: clock().timestamp())
-    infra = Infra(engine=engine, redis=redis, async_redis=AsyncFakeRedis(redis), clock=clock)
+    infra = Infra(engine=engine, redis=redis, async_redis=AsyncFakeRedis(redis), clock=clock,
+                  gateway=gateway, jwks=jwks)  # fmt: skip
     app = create_app(make_config(**overrides), infra=infra)
     return app, clock, redis
 

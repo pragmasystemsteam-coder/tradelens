@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
 
+import { AccountTabs } from "@/components/layout/AccountTabs";
 import { useMe, useRefreshMe } from "@/components/layout/AppShell";
 import { api, ApiError } from "@/lib/api";
 
@@ -54,6 +55,7 @@ export function ProfilePage() {
 
   return (
     <div className="account-page">
+      <AccountTabs current="profile" />
       <h1>Profile and account</h1>
       {trialEnds && (
         <p className="banner banner--pro" data-testid="trial-banner">

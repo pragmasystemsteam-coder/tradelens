@@ -78,6 +78,9 @@ test("a used verification link offers a new one", async ({ page }) => {
 test("forgot password answers the same for any email", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  // Type only after React has hydrated, or the controlled input is reset to "".
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Email").fill(freshEmail("nobody"));
   await page.getByRole("button", { name: "Send the link" }).click();
   await expect(page.getByTestId("forgot-sent")).toContainText("If an account uses");

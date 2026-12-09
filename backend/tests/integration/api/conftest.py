@@ -39,6 +39,8 @@ def db(request):
     with eng.begin() as conn:
         seed(conn, repo / "config")
         if RENAMED_PLANS:  # task 2.10: same tests, renamed plan codes (FR-SUB-01)
+            # Razorpay plan IDs are unique: the renamed plans take them over (Day 7).
+            conn.execute(text("UPDATE plan_prices SET razorpay_plan_id = NULL"))
             save_plan_rows(conn, build_plan_rows(renamed(plans_doc())))
             conn.execute(text("UPDATE plans SET active = false WHERE code = ANY(:old)"),
                          {"old": list(RENAMES)})  # fmt: skip

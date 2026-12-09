@@ -8,6 +8,7 @@ from tradelens.modules.notifications.service import (
     compose,
     deliver_due,
     enqueue_email,
+    purge_old_emails,
     queue_email,
     retry_delay,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "compose",
     "deliver_due",
     "enqueue_email",
+    "purge_old_emails",
     "queue_email",
     "retry_delay",
 ]

@@ -66,3 +66,36 @@ def test_create_user_refuses_unless_app_env_is_development_or_staging(monkeypatc
     monkeypatch.setenv("DATABASE_MIGRATION_URL", "postgresql+psycopg://u:p@127.0.0.1:1/x")
     assert create_user.main(["demo@example.com", "customer", "free"]) == 1
     assert "APP_ENV" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- create-staff (task 3.5a)
+from tradelens.cli import create_staff  # noqa: E402
+
+
+@pytest.mark.parametrize("env", ["production", "", "test"])
+def test_create_staff_refused_outside_development_and_staging(monkeypatch, capsys, env):
+    monkeypatch.setenv("APP_ENV", env)
+    assert create_staff.main(["boss@example.com", "admin"]) == 1
+    assert "refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("argv", "match"),
+    [
+        (["boss@example.com"], "usage"),
+        (["boss@example.com", "customer"], "role"),
+        (["nope", "admin"], "email"),
+    ],
+)
+def test_create_staff_checks_arguments(monkeypatch, capsys, argv, match):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "k" * 40)
+    assert create_staff.main(argv) == 1
+    assert match in capsys.readouterr().err
+
+
+def test_create_staff_needs_a_real_totp_key(monkeypatch, capsys):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "change-me")
+    assert create_staff.main(["boss@example.com", "admin"]) == 1
+    assert "TOTP_ENCRYPTION_KEY" in capsys.readouterr().err

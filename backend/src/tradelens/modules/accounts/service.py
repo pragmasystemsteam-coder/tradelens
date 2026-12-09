@@ -359,3 +359,82 @@ def delete_account(
     revoked = repository.revoke_all_sessions(conn, user_id, now)
     repository.purge_user(conn, user_id, now)
     return tuple(revoked)
+
+
+SESSION_RETENTION_DAYS = 7
+
+
+def purge_expired_sessions(conn: Connection, now: datetime) -> int:
+    """Daily retention: expired sessions and e-mail tokens after 7 days (DD 2.7)."""
+    return repository.purge_sessions_and_tokens(conn, now - timedelta(days=SESSION_RETENTION_DAYS))
+
+
+# ---------------------------------------------------------------- staff sign-in (task 3.5a)
+STAFF_ROLES = ("support", "admin")
+STAFF_SESSION_PREFIX = "admin:"  # admin cookies hash differently: never valid as app cookies
+CodeCheck = Callable[[str, str], bool]  # (encrypted secret, code) -> ok
+
+
+def bad_staff_credentials() -> ApiError:
+    """401 ``invalid_credentials``: one message for a wrong email, password or code."""
+    return ApiError(401, "invalid_credentials", "Email, password or code is incorrect")
+
+
+def staff_login(conn: Connection, secret: str, hours: int, email: str, password: str,
+                code: str, code_ok: CodeCheck, now: datetime,
+                user_agent: str | None = None) -> LoginResult:  # fmt: skip
+    """Staff sign-in with password and 6-digit code; an 8-hour absolute session (DD 4.1).
+
+    Raises:
+        ApiError: 401 ``invalid_credentials`` for any failure, including a customer account
+            or a staff user without a second factor set up.
+    """
+    user = repository.find_user_by_email(conn, email)
+    ok = _password_ok(None if user is None else user["password_hash"], password)
+    if user is None or not ok or user["role"] not in STAFF_ROLES:
+        raise bad_staff_credentials()
+    enc = repository.totp_secret_enc(conn, str(user["id"]))
+    if enc is None or not code_ok(enc, code):
+        raise bad_staff_credentials()
+    token = new_session_token()
+    sid = session_id(secret, STAFF_SESSION_PREFIX + token)
+    repository.insert_admin_session(conn, sid, str(user["id"]), now, now + timedelta(hours=hours),
+                                    None if user_agent is None else user_agent[:300])  # fmt: skip
+    return LoginResult(user, token, sid, ())
+
+
+def resolve_staff_session(conn: Connection, secret: str, token: str,
+                          now: datetime) -> tuple[dict[str, Any], str]:  # fmt: skip
+    """The staff user of an admin cookie (role re-checked on every request).
+
+    Raises:
+        ApiError: 401 when unknown, revoked, expired or no longer staff.
+    """
+    sid = session_id(secret, STAFF_SESSION_PREFIX + token)
+    row = repository.find_admin_session(conn, sid)
+    if row is None or row["revoked_at"] is not None or row["expires_at"] <= now:
+        raise not_authenticated()
+    if row["role"] not in STAFF_ROLES:
+        raise not_authenticated()
+    return row, sid
+
+
+def set_staff_totp(conn: Connection, user_id: str, encrypted_secret: str) -> None:
+    """Store a staff user's encrypted TOTP secret (setup CLI)."""
+    repository.set_totp_secret(conn, user_id, encrypted_secret)
+
+
+def search_users(conn: Connection, fragment: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Staff customer search by e-mail fragment."""
+    return repository.search_users(conn, fragment, limit)
+
+
+def user_card(conn: Connection, user_id: str) -> dict[str, Any] | None:
+    """A user's profile for staff."""
+    return repository.user_card(conn, user_id)
+
+
+def staff_id_by_email(conn: Connection, email: str) -> str | None:
+    """The ID of a live support or admin user with this e-mail."""
+    user = repository.find_user_by_email(conn, email)
+    return None if user is None or user["role"] not in STAFF_ROLES else str(user["id"])

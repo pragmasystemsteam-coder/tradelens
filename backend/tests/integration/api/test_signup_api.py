@@ -17,6 +17,9 @@ pytestmark = pytest.mark.integration
 
 NEW_PASSWORD = "a much longer passphrase"
 STRONG = {"session_secret": "a" * 64, "csrf_secret": "b" * 64}
+# production also needs Cloudflare Access settings and a TOTP key (Day 7 startup checks)
+PROD = {"cf_access_enabled": True, "cf_access_team_domain": "team.example.com",
+        "cf_access_aud": "a" * 64, "totp_encryption_key": "t" * 40}  # fmt: skip
 
 
 @pytest.fixture
@@ -416,7 +419,7 @@ def test_dev_verification_link_only_in_development(db):
     assert dev_link(dev, email).status_code == 404  # verified: nothing to open
     assert dev_link(dev, fresh_email()).status_code == 404
     for env in ("production", "staging", "test"):
-        app, _, _ = make_app(db, app_env=env, **STRONG)
+        app, _, _ = make_app(db, app_env=env, **PROD, **STRONG)
         other = fresh_email()
         register(app, other)
         assert dev_link(app, other).status_code == 404, env
@@ -426,7 +429,7 @@ def test_dev_verification_link_refuses_production_even_if_mounted(db):
     """The handler checks APP_ENV itself, so mounting it by mistake still answers 404."""
     from tradelens.modules.accounts.router import dev_router
 
-    app, _, _ = make_app(db, app_env="production", **STRONG)
+    app, _, _ = make_app(db, app_env="production", **PROD, **STRONG)
     app.include_router(dev_router)
     email = fresh_email()
     register(app, email)

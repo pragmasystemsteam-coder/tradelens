@@ -15,7 +15,7 @@ from tradelens.app import exception_handlers
 from tradelens.app.bootstrap import API_THREADS, Infra, build_infra, wire
 from tradelens.app.middleware import RequestIdMiddleware
 from tradelens.app.routers import DEV_ROUTERS, ROUTERS
-from tradelens.core.config import AppConfig
+from tradelens.core.config import AppConfig, razorpay_problem
 
 API_TITLE = "TradeLens API"
 API_VERSION = "0.2.0"
@@ -55,7 +55,9 @@ def create_app(config: AppConfig | None = None, *, infra: Infra | None = None) -
 
     Raises:
         RuntimeError: If API docs are enabled in production, or outside development and
-            tests a session or CSRF secret is missing, shorter than 32 characters or shared.
+            tests a session or CSRF secret is missing, shorter than 32 characters or shared;
+            if the Razorpay key prefix does not match RAZORPAY_MODE; or if Cloudflare Access
+            is off in production.
     """
     cfg = config or AppConfig.from_env()
     if cfg.app_env == PRODUCTION and cfg.enable_api_docs:
@@ -65,6 +67,16 @@ def create_app(config: AppConfig | None = None, *, infra: Infra | None = None) -
             "SESSION_SECRET and CSRF_SECRET must be set, at least 32 characters and different"
             " (Detailed Design 6.1)"
         )
+    if (problem := razorpay_problem(cfg)) is not None:
+        raise RuntimeError(f"{problem} (Detailed Design 6.1)")
+    if cfg.app_env == PRODUCTION and not cfg.cf_access_enabled:
+        raise RuntimeError("CF_ACCESS_ENABLED must be true in production (Detailed Design 6.1)")
+    if cfg.cf_access_enabled and not (cfg.cf_access_team_domain and cfg.cf_access_aud):
+        raise RuntimeError("CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required with Access on")
+    if cfg.app_env == PRODUCTION and (
+        len(cfg.totp_encryption_key) < MIN_SECRET_LEN or cfg.totp_encryption_key in WEAK_SECRETS
+    ):
+        raise RuntimeError("TOTP_ENCRYPTION_KEY must be set (32+ characters) in production")
     app = FastAPI(
         lifespan=_lifespan,
         title=API_TITLE,

@@ -35,6 +35,7 @@ from tradelens.core.logging import configure_logging
 from tradelens.core.redis import create_redis
 from tradelens.integrations.email import build_email_transport
 from tradelens.integrations.providers import build_candle_provider
+from tradelens.integrations.razorpay.client import RazorpayGateway
 from tradelens.modules.analysis.public import (
     CloseProcessor,
     InstrumentMeta,
@@ -43,11 +44,13 @@ from tradelens.modules.analysis.public import (
     load_scanner_rows,
     scorer_for,
 )
+from tradelens.modules.billing.public import BillingRules, PaymentGateway, UnconfiguredGateway
 from tradelens.modules.market_data.public import (
     IngestService,
     SqlCandleStore,
     load_instrument_specs,
 )
+from tradelens.worker.billing_jobs import run_billing_jobs
 from tradelens.worker.heartbeat import HeartbeatStore, beat
 from tradelens.worker.jobs.close import CloseJob, run_close_loop
 from tradelens.worker.jobs.ingest import run_ingest_once
@@ -160,6 +163,25 @@ def build_close_job(env: Mapping[str, str], engine: Engine, publisher: Publisher
     )
 
 
+def build_gateway(env: Mapping[str, str]) -> PaymentGateway:
+    """Razorpay with the keys of ``RAZORPAY_MODE`` (the sweeper cancels unpaid checkouts)."""
+    cfg = AppConfig.from_env(env)
+    if cfg.razorpay_fake:  # E2E only (development/test)
+        from tradelens.integrations.fakes.razorpay import FakeRazorpay
+
+        return FakeRazorpay()
+    if not (cfg.razorpay_key_id and cfg.razorpay_key_secret):
+        return UnconfiguredGateway()
+    return RazorpayGateway(cfg.razorpay_key_id, cfg.razorpay_key_secret)
+
+
+def billing_rules(env: Mapping[str, str]) -> BillingRules:
+    """Billing policy from the environment (DD 6.1)."""
+    cfg = AppConfig.from_env(env)
+    return BillingRules(cfg.refund_window_days, cfg.payment_grace_days,
+                        cfg.founder_reservation_minutes, cfg.app_url)  # fmt: skip
+
+
 def _thread(name: str, target: Callable[..., None], *args: object) -> threading.Thread:
     thread = threading.Thread(target=target, args=args, name=name, daemon=True)
     thread.start()
@@ -205,6 +227,16 @@ def start_pipeline(
         ),
         _thread("stale-watch", run_stale_watch, book, stop),
         _thread("mailer", mailer, engine, transport, utc_now, stop),
+        _thread(
+            "billing",
+            run_billing_jobs,
+            engine,
+            build_gateway(env),
+            publisher,
+            billing_rules(env),
+            utc_now,
+            stop,
+        ),
     ]
     logger.info("worker pipeline started", extra={"provider": env.get("MARKET_DATA_PROVIDER")})
     return threads

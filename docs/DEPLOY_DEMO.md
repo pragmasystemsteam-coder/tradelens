@@ -106,6 +106,37 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml --
 The first build takes 10-20 minutes on the ARM server. Then open `https://<DEMO_HOST>`.
 Demo users: `free@demo.test` and `pro@demo.test` with `DEV_DEMO_PASSWORD`.
 
+## 7a. Razorpay webhook (test mode, you)
+
+Razorpay cannot reach a laptop, so the webhook is registered on the demo server only. Only the
+webhook makes a customer Pro; the browser is never trusted.
+
+1. Razorpay Dashboard, **Test mode** switched on, then **Accounts & Settings > Webhooks > Add
+   New Webhook**.
+2. Webhook URL: `https://<DEMO_HOST>/api/v1/webhooks/razorpay`
+3. Secret: a new random value (`openssl rand -hex 24`). Put the same value in
+   `RAZORPAY_WEBHOOK_SECRET_TEST` in `deploy/.env` on the server, then run step 8 again so the
+   API picks it up. Never paste it into chat.
+4. Alert email: the client's operations address.
+5. Tick exactly these events:
+
+| Group | Events |
+| --- | --- |
+| Subscriptions | `subscription.activated`, `subscription.charged`, `subscription.updated`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed` |
+| Payments | `payment.failed` |
+| Refunds | `refund.processed`, `refund.failed` |
+
+6. Save. Check: sign in as a `qa-*@demo.test` user, open **Upgrade**, pay with a Razorpay test
+   card; within a few seconds the page leaves "Processing payment" and the account shows Pro.
+   `docker compose ... logs api | grep webhooks` shows `POST /api/v1/webhooks/razorpay 200`.
+
+A delivery that fails is kept with its error in `billing_events` and answered with 500, so
+Razorpay retries it; a delivery with a wrong signature is refused with 400 and nothing is
+stored. Live mode later needs its own webhook with `RAZORPAY_WEBHOOK_SECRET_LIVE`, and USD
+prices need International Payments enabled on the client's Razorpay account (KYC) plus the USD
+plan IDs in `config/plans.json` under `razorpay_plan_ids.live` / `.test`; until then USD shows
+"Online payment in USD coming soon".
+
 ## 8. Update after new work
 
 ```bash

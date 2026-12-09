@@ -70,7 +70,9 @@ class FakeSource:
 
 
 def dev_client(env="development"):
-    secrets = {"SESSION_SECRET": "s" * 32, "CSRF_SECRET": "c" * 32}
+    secrets = {"SESSION_SECRET": "s" * 32, "CSRF_SECRET": "c" * 32, "CF_ACCESS_ENABLED": "true",
+               "CF_ACCESS_TEAM_DOMAIN": "team.example.com", "CF_ACCESS_AUD": "a" * 64,
+               "TOTP_ENCRYPTION_KEY": "t" * 40}  # fmt: skip
     app = create_app(AppConfig.from_env({"APP_ENV": env, **secrets}))
     app.dependency_overrides[get_chart_source] = lambda: FakeSource()
     return TestClient(app)

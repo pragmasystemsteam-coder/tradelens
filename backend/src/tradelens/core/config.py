@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 DEFAULT_APP_ENV = "development"
 DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 5
 DEFAULT_HEARTBEAT_TTL_SECONDS = 15
+RAZORPAY_MODES = ("test", "live")
 
 
 def env_bool(value: str | None) -> bool:
@@ -83,6 +85,24 @@ class AppConfig:
     email_verify_ttl_hours: int = 24
     password_reset_ttl_minutes: int = 60
     rate_anon_ip: int = 5
+    # Razorpay (DD 6.1): the three keys of RAZORPAY_MODE; secrets never appear in repr.
+    razorpay_mode: str = "test"
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = field(default="", repr=False)
+    razorpay_webhook_secret: str = field(default="", repr=False)
+    refund_window_days: int = 7
+    payment_grace_days: int = 3
+    founder_reservation_minutes: int = 30
+    # Admin app (DD 4.1, 6.1)
+    admin_url: str = "https://admin.tradelens.com"
+    admin_session_hours: int = 8
+    totp_encryption_key: str = field(default="", repr=False)
+    cf_access_enabled: bool = False
+    cf_access_team_domain: str = ""
+    cf_access_aud: str = ""
+    admin_alert_emails: tuple[str, ...] = ()
+    # RAZORPAY_GATEWAY=fake: an in-memory Razorpay for the E2E stack; development/test only.
+    razorpay_fake: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> AppConfig:
@@ -129,4 +149,46 @@ class AppConfig:
             email_verify_ttl_hours=env_int(source, "EMAIL_VERIFY_TTL_HOURS", 24),
             password_reset_ttl_minutes=env_int(source, "PASSWORD_RESET_TTL_MINUTES", 60),
             rate_anon_ip=env_int(source, "RATE_LIMIT_ANON_PER_IP_PER_MIN", 5),
+            **_billing_admin(source),
         )
+
+
+def _billing_admin(source: Mapping[str, str]) -> dict[str, Any]:
+    """Razorpay, billing policy and admin keys (DD 6.1)."""
+    mode = source.get("RAZORPAY_MODE", "test").strip().lower()
+    suffix = mode.upper()
+    emails = tuple(e.strip() for e in source.get("ADMIN_ALERT_EMAILS", "").split(",") if e.strip())
+    return {
+        "razorpay_mode": mode,
+        "razorpay_key_id": source.get(f"RAZORPAY_KEY_ID_{suffix}", "").strip(),
+        "razorpay_key_secret": source.get(f"RAZORPAY_KEY_SECRET_{suffix}", "").strip(),
+        "razorpay_webhook_secret": source.get(f"RAZORPAY_WEBHOOK_SECRET_{suffix}", "").strip(),
+        "refund_window_days": env_int(source, "REFUND_WINDOW_DAYS", 7),
+        "payment_grace_days": env_int(source, "PAYMENT_GRACE_DAYS", 3),
+        "founder_reservation_minutes": env_int(source, "FOUNDER_RESERVATION_MINUTES", 30),
+        "admin_url": source.get("ADMIN_URL", "https://admin.tradelens.com"),
+        "admin_session_hours": env_int(source, "ADMIN_SESSION_HOURS", 8),
+        "totp_encryption_key": source.get("TOTP_ENCRYPTION_KEY", ""),
+        "cf_access_enabled": env_bool(source.get("CF_ACCESS_ENABLED")),
+        "cf_access_team_domain": source.get("CF_ACCESS_TEAM_DOMAIN", "").strip(),
+        "cf_access_aud": source.get("CF_ACCESS_AUD", "").strip(),
+        "admin_alert_emails": emails,
+        "razorpay_fake": source.get("RAZORPAY_GATEWAY", "").strip().lower() == "fake"
+        and source.get("APP_ENV", DEFAULT_APP_ENV) in ("development", "test")
+        and mode != "live",
+    }
+
+
+def razorpay_problem(cfg: AppConfig) -> str | None:
+    """Why the Razorpay settings must not be used, or None (DD 6.1).
+
+    The mode must be ``test`` or ``live`` and a configured key ID must carry the matching
+    ``rzp_test_`` / ``rzp_live_`` prefix, so test keys never run in live mode or the reverse.
+    Missing keys are not a problem here: checkout then answers ``provider_error``.
+    """
+    if cfg.razorpay_mode not in RAZORPAY_MODES:
+        return f"RAZORPAY_MODE must be one of {RAZORPAY_MODES}"
+    prefix = f"rzp_{cfg.razorpay_mode}_"
+    if cfg.razorpay_key_id and not cfg.razorpay_key_id.startswith(prefix):
+        return f"RAZORPAY_KEY_ID_{cfg.razorpay_mode.upper()} must start with {prefix}"
+    return None
