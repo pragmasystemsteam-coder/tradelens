@@ -50,6 +50,33 @@ class Viewer:
     limits: Limits
 
 
+@dataclass(frozen=True, slots=True)
+class Staff:
+    """The signed-in staff user of an admin request (DD 4.1, 4.7).
+
+    Attributes:
+        user_id: User UUID.
+        email: E-mail address.
+        role: ``support`` or ``admin``.
+        session_id: Stored (HMAC) admin session ID.
+    """
+
+    user_id: str
+    email: str
+    role: str
+    session_id: str
+
+
+def get_staff() -> Staff:
+    """The signed-in staff user (401 otherwise); Access, CSRF and the rate limit are checked."""
+    raise NotWiredError("get_staff")
+
+
+def get_access_email() -> Callable[[Any], str | None]:
+    """Checks the Cloudflare Access token of a sign-in request (None when Access is off)."""
+    raise NotWiredError("get_access_email")
+
+
 # The plan, entitlements and subscription block of /me and /auth/login (billing owns it).
 AccountSummary = Callable[[Connection, str], Mapping[str, Any]]
 
@@ -120,3 +147,17 @@ def get_stream_viewer() -> Viewer:
 def get_instrument_classes() -> Mapping[str, str]:
     """Instrument code to asset class (reference data, read once per process)."""
     raise NotWiredError("get_instrument_classes")
+
+
+# A plan change's effect on alert rules (alerts sits above billing; bootstrap binds it).
+ApplyLimits = Callable[[Connection, str, Limits], object]
+
+
+def get_gateway() -> Any:  # noqa: ANN401 - billing.ports.PaymentGateway (core cannot import it)
+    """The Razorpay gateway (a fake in tests)."""
+    raise NotWiredError("get_gateway")
+
+
+def get_limits_hook() -> ApplyLimits | None:
+    """What a plan change does to alert rules."""
+    raise NotWiredError("get_limits_hook")

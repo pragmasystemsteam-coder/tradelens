@@ -10,10 +10,11 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from redis.exceptions import RedisError
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from tradelens.core.db import get_engine
@@ -211,3 +212,11 @@ class InfraHealthChecks:
         except (SQLAlchemyError, OSError) as exc:
             logger.warning("health check: series status unavailable (%s)", type(exc).__name__)
             return None
+
+
+ERROR_RETENTION_DAYS = 30
+
+
+def purge_old_errors(conn: Connection, now: datetime) -> int:
+    """Daily retention: application errors after 30 days (DD 2.7)."""
+    return repository.purge_errors(conn, now - timedelta(days=ERROR_RETENTION_DAYS))

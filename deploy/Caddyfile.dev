@@ -37,3 +37,22 @@
 		reverse_proxy web:3000
 	}
 }
+
+# Admin app (http://localhost:3001): only /api/admin/* reaches the API; customer routes 404.
+:81 {
+	request_body {
+		max_size 2MB
+	}
+	encode gzip
+	handle /api/admin/* {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy admin-web:3000
+	}
+}

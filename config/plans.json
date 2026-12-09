@@ -99,7 +99,11 @@
     "*": "USD"
   },
   "razorpay_plan_ids": {
-    "test": {},
+    "test": {
+      "pro_monthly:INR": "plan_U34XgaFjU8ZNYB",
+      "pro_annual:INR": "plan_U34ZPNKMSd8SlN",
+      "pro_annual_founder:INR": "plan_U34bZ8BNU09LYr"
+    },
     "live": {}
   }
 }

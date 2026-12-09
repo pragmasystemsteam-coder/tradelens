@@ -2,6 +2,7 @@
 
 from tradelens.modules.accounts.service import (
     ROLES,
+    STAFF_ROLES,
     AccountError,
     LoginResult,
     SessionRules,
@@ -9,12 +10,20 @@ from tradelens.modules.accounts.service import (
     login,
     logout,
     public_user,
+    purge_expired_sessions,
     resolve_session,
+    resolve_staff_session,
+    search_users,
+    set_staff_totp,
+    staff_id_by_email,
+    staff_login,
+    user_card,
     validate_account,
 )
 
 __all__ = [
     "ROLES",
+    "STAFF_ROLES",
     "AccountError",
     "LoginResult",
     "SessionRules",
@@ -22,6 +31,13 @@ __all__ = [
     "login",
     "logout",
     "public_user",
+    "purge_expired_sessions",
     "resolve_session",
+    "resolve_staff_session",
+    "search_users",
+    "set_staff_totp",
+    "staff_id_by_email",
+    "staff_login",
+    "user_card",
     "validate_account",
 ]

@@ -167,3 +167,8 @@ def deliver_due(
             repository.mark_sent(conn, row["id"], now, SECRET_FIELDS)
         log.info("email sent", extra={"outbox_id": row["id"], "kind": row["kind"]})
     return len(rows)
+
+
+def purge_old_emails(conn: Connection, now: datetime) -> int:
+    """Daily retention: sent e-mails after 30 days, failed ones after 90 (DD 2.7)."""
+    return repository.purge(conn, now - timedelta(days=30), now - timedelta(days=90))

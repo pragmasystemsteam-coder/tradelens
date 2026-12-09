@@ -1413,7 +1413,6 @@ body:not(:has(.app-main)) .footer {
   align-items: center;
 }
 
-
 .history-note {
   font-size: 0.82rem;
   color: var(--text-2);
@@ -3693,4 +3692,319 @@ body:not(:has(.app-main)) .footer {
 
 .button--danger:hover {
   background: color-mix(in srgb, var(--bear) 86%, var(--text));
+}
+
+/* ---------------------------------------------------------------- billing (Day 7, DD 5.2) */
+.upgrade-page {
+  display: grid;
+  gap: var(--s5);
+  max-width: 1080px;
+  padding-block: var(--s5);
+}
+
+.upgrade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.upgrade-head h1 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  margin: 0 0 var(--s2);
+}
+
+.upgrade-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s4);
+}
+
+.upgrade-controls select {
+  min-height: 44px;
+  min-width: 200px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--s5);
+}
+
+.plan-card {
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.plan-card--founder {
+  border-color: var(--pro);
+  background: var(--pro-tint);
+}
+
+.plan-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.plan-card__name {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.plan-card--founder .plan-card__name,
+.plan-card__slots {
+  color: var(--pro);
+}
+
+.plan-card__slots {
+  font-size: 0.85rem;
+}
+
+.plan-card__price strong {
+  font-family: var(--font-display);
+  font-size: 2.6rem;
+}
+
+.plan-card__list {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.upgrade-processing {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: var(--s8) var(--s4);
+  text-align: center;
+}
+
+.upgrade-processing svg {
+  width: 40px;
+  height: 40px;
+  color: var(--bull);
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.account-page--wide {
+  max-width: 960px;
+}
+
+.account-tabs {
+  display: flex;
+  gap: var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+
+.account-tabs a {
+  padding: var(--s3) var(--s3);
+  color: var(--text-2);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  min-height: 44px;
+}
+
+.account-tabs a[aria-current="page"] {
+  color: var(--text);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+
+.sub-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+
+.sub-card__main {
+  display: grid;
+  gap: var(--s2);
+}
+
+.sub-card__eyebrow {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pro);
+}
+
+.sub-card__price {
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+}
+
+.sub-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.button--ghost-danger {
+  background: transparent;
+  border: 1px solid var(--bear);
+  color: var(--bear);
+}
+
+.table-card {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+
+.table-card h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.data-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  padding: var(--s2) var(--s3);
+}
+
+.data-table td {
+  padding: var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.refund-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--s4);
+  background: rgba(5, 10, 16, 0.6);
+}
+
+.dialog {
+  width: min(480px, 100%);
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-l);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-2);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+
+.dialog textarea {
+  padding: var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s3);
+}
+
+.receipt {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+
+.receipt dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--s2) var(--s5);
+  margin: 0;
+}
+
+.receipt dt {
+  color: var(--text-2);
+}
+
+.receipt dd {
+  margin: 0;
 }

@@ -18,13 +18,18 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Request, Response
 from sqlalchemy import Connection, Engine
 
+from tradelens.app.admin_security import access_email_for_login, make_staff_dependency
+from tradelens.app.cf_access import AccessVerifier, JwksFetch, https_jwks
 from tradelens.app.security import viewer
 from tradelens.core import deps
 from tradelens.core.config import AppConfig
 from tradelens.core.errors import not_authenticated
+from tradelens.modules.alerts.public import apply_limits
 from tradelens.modules.analysis.public import SqlChartSource
 from tradelens.modules.analysis.router import ChartSource, get_chart_source
 from tradelens.modules.billing.public import (
+    PaymentGateway,
+    UnconfiguredGateway,
     account_summary,
     end_subscriptions,
     entitlements,
@@ -88,6 +93,21 @@ class Infra:
     redis: Any  # redis.Redis (decode_responses=True)
     async_redis: Any  # redis.asyncio.Redis
     clock: Callable[[], datetime] = utc_now
+    gateway: PaymentGateway | None = None  # Razorpay; tests pass integrations.fakes.razorpay
+    jwks: JwksFetch | None = None  # Cloudflare Access keys; tests pass their own
+
+
+def build_gateway(config: AppConfig) -> PaymentGateway:
+    """Razorpay with the keys of ``RAZORPAY_MODE``, or one that refuses every call."""
+    if config.razorpay_fake:  # E2E only; from_env never sets it outside development/test
+        from tradelens.integrations.fakes.razorpay import FakeRazorpay
+
+        return FakeRazorpay()
+    if not (config.razorpay_key_id and config.razorpay_key_secret):
+        return UnconfiguredGateway()
+    from tradelens.integrations.razorpay.client import RazorpayGateway
+
+    return RazorpayGateway(config.razorpay_key_id, config.razorpay_key_secret)
 
 
 def build_infra(config: AppConfig) -> Infra:
@@ -105,7 +125,7 @@ def build_infra(config: AppConfig) -> Infra:
                           socket_connect_timeout=SOCKET_TIMEOUT_SECONDS)
         if config.redis_url else None
     )  # fmt: skip
-    return Infra(engine, redis, async_redis)
+    return Infra(engine, redis, async_redis, gateway=build_gateway(config))
 
 
 def wire(app: FastAPI, config: AppConfig, infra: Infra) -> None:
@@ -117,6 +137,14 @@ def wire(app: FastAPI, config: AppConfig, infra: Infra) -> None:
         infra: Engine, Redis clients and clock to use.
     """
     checks = InfraHealthChecks(config.database_url, config.redis_url)
+    gateway = infra.gateway or UnconfiguredGateway()
+    verifier = None
+    if config.cf_access_enabled:
+        verifier = AccessVerifier(
+            config.cf_access_team_domain,
+            config.cf_access_aud,
+            infra.jwks or https_jwks(config.cf_access_team_domain),
+        )
 
     def provide_checks() -> HealthChecks:
         return checks
@@ -175,6 +203,10 @@ def wire(app: FastAPI, config: AppConfig, infra: Infra) -> None:
         deps.get_account_billing: lambda: ACCOUNT_BILLING,
         deps.get_stream_viewer: provide_stream_viewer,
         deps.get_instrument_classes: provide_instrument_classes,
+        deps.get_gateway: lambda: gateway,
+        deps.get_limits_hook: lambda: apply_limits,
+        deps.get_staff: make_staff_dependency(verifier),
+        deps.get_access_email: lambda: lambda request: access_email_for_login(verifier, request),
     }
     app.dependency_overrides.update(overrides)
     if config.app_env != "development":

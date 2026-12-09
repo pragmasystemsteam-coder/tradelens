@@ -5,6 +5,38 @@ versions follow the increments (0.1 = Increment 1, 0.2 = Increment 2, 1.0 = Rele
 
 ## [Unreleased]
 
+### Added (Day 7, 22 Nov 2026; tasks 3.3, 3.4, 3.5a, 3.6)
+- Razorpay checkout (test mode) through a `PaymentGateway` port (`integrations/razorpay`, httpx, no SDK):
+  `GET /plans`, `GET /billing/subscription`, `POST /billing/checkout` (Idempotency-Key, price only from
+  `plan_prices`, USD without a plan ID answers 409 `checkout_unavailable`), `/billing/change-plan` (monthly to
+  annual now, annual to monthly at period end), `/billing/cancel` (period end).
+- Founder offer: atomic slot claim held 30 minutes, sweeper releases it and cancels the unpaid checkout; the founder
+  price renews into Pro annual; a payment after sell-out is cancelled, refunded and reported.
+- `POST /webhooks/razorpay`: HMAC-SHA256 of the raw body, event identity = hash of the signed body, processed once
+  under `FOR UPDATE` in a savepoint (stored error and 500 on failure), forward-only states, 3-day grace, refund
+  events; `plan.changed` and cache invalidation after the commit.
+- Worker billing thread: founder sweeper (1 min), expiry of trials, grace, cancelled, manual and scheduled-cancel
+  plans, pending plan changes, stale checkouts (5 min), `trial_ending` mail, daily retention.
+- Downgrade keeps data: alert rules get `suspended_reason` (`plan_assets`, `plan_custom`, `plan_limit`), restored
+  on upgrade (new `alerts` module).
+- Payments history, receipts, customer refund requests (7-day first-payment policy flag), Support records and
+  Admin approves (full or partial, one Razorpay refund, lookup before paying) or rejects.
+- Admin API `/api/admin/v1`: staff sign-in with a 6-digit TOTP code (Fernet-encrypted secret, single-use codes),
+  8-hour admin session, Cloudflare Access JWT check (off outside production), roles Support/Admin, customers
+  search and detail, manual plan change with reason, plans, refunds, audit log; `create-staff` CLI
+  (development/staging only).
+- Web: `/upgrade`, `/account/subscription`, `/account/payments/{id}`, refund request dialog; admin-web sign-in,
+  Customers, Refunds, Activity log (Night Desk tokens). E2E-3 Upgrade and E2E-6 Admin refund.
+- Dependencies: `cryptography`, `PyJWT[crypto]`, `pyotp`.
+
+### Changed (Day 7)
+- Billing repository is a package (`repository/subscriptions.py`, `repository/payments.py`).
+- The API refuses to start with a Razorpay key prefix that does not match `RAZORPAY_MODE`, with Cloudflare Access
+  off or misconfigured in production, or without a 32+ character `TOTP_ENCRYPTION_KEY` in production.
+- Web `next.config.mjs`: `compress: false` (Next's gzip buffered the proxied SSE stream; Caddy compresses).
+- Dev stack: admin app at http://localhost:3001 (`Caddyfile.dev` port 81), `ADMIN_URL`, Access off; the worker gets
+  the Razorpay keys for the sweeper; `docs/DEPLOY_DEMO.md` 7a registers the webhook and lists its events.
+
 ### Added (Day 5, 15 Nov 2026)
 - Worker setups and revisions with each close batch, batch-end re-evaluation, Redis scanner cache and
   `scanner.updated` (task 2.3; migration 0003 `setups.engine`).

@@ -35,7 +35,14 @@ def test_prices_in_minor_units_and_interval(doc):
     prices = {(p["plan_code"], p["currency"]): p for p in build_plan_rows(doc).prices}
     assert prices[("pro_monthly", "INR")]["amount_minor"] == 99900
     assert prices[("pro_annual", "USD")]["interval"] == "year"
-    assert all(p["razorpay_plan_id"] is None for p in prices.values())  # none set yet
+    # Test-mode Razorpay plans exist for INR only: USD waits for International Payments.
+    for (code, currency), p in prices.items():
+        if currency == "INR":
+            assert str(p["razorpay_plan_id"]).startswith("plan_"), code
+        else:
+            assert p["razorpay_plan_id"] is None, code
+    live = build_plan_rows(doc, mode="live").prices
+    assert all(p["razorpay_plan_id"] is None for p in live)  # live plans come with KYC
 
 
 def test_razorpay_plan_ids_follow_mode(doc):

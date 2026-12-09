@@ -24,13 +24,15 @@ import time
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import psycopg
 
 REPO = Path(__file__).resolve().parents[1]
 WEB = REPO / "web"
+ADMIN_WEB = REPO / "admin-web"
 PG, REDIS = "tradelens-e2e-db", "tradelens-e2e-redis"
-PG_PORT, REDIS_PORT, API_PORT, WEB_PORT = 55433, 56379, 8100, 3100
+PG_PORT, REDIS_PORT, API_PORT, WEB_PORT, ADMIN_PORT = 55433, 56379, 8100, 3100, 3101
 PASSWORD = "e2e-only"  # noqa: S105 - throwaway local container bound to 127.0.0.1
 OWNER, DB = "tradelens_owner", "tradelens_e2e"
 DB_URL = f"postgresql+psycopg://{OWNER}:{PASSWORD}@127.0.0.1:{PG_PORT}/{DB}"
@@ -176,13 +178,59 @@ def seed_data() -> dict[str, str]:
                 {"t": rows[-1].open_time, "i": code})  # fmt: skip
         for i in range(LOAD_USERS):
             create_account(conn, f"load{i}@e2e.test", "customer", hasher.hash(password))
+        create_account(conn, "upgrade@e2e.test", "customer", hasher.hash(password))  # E2E-3
+        staff = seed_staff(conn, hasher.hash(password))
+        seed_paying_customer(conn, hasher.hash(password), end)
         rows = load_scanner_rows(conn, rule.settings_hash, rule.high_quality)
     # Fill the scanner cache exactly as the worker does after a close pass (task 2.3).
     scanner_updated(Redis.from_url(f"redis://127.0.0.1:{REDIS_PORT}/0", decode_responses=True),
                     group_rows(rows), end)  # fmt: skip
     engine.dispose()
+    plan_ids = json.loads((REPO / "config" / "plans.json").read_text(encoding="utf-8"))
+    monthly_id = plan_ids["razorpay_plan_ids"]["test"].get("pro_monthly:INR", "")
     return {"E2E_PASSWORD": password, "E2E_FREE_EMAIL": "free@e2e.test",
-            "E2E_PRO_EMAIL": "pro@e2e.test", "E2E_BULL_SETUP": made[0]}  # fmt: skip
+            "E2E_PRO_EMAIL": "pro@e2e.test", "E2E_BULL_SETUP": made[0],
+            "E2E_REFUND_EMAIL": "refund@e2e.test", "E2E_UPGRADE_EMAIL": "upgrade@e2e.test",
+            "E2E_MONTHLY_PLAN_ID": monthly_id,
+            **staff}  # fmt: skip
+
+
+TOTP_KEY = secrets.token_hex(32)  # throwaway: encrypts the E2E staff TOTP secrets
+WEBHOOK_SECRET = secrets.token_hex(24)  # throwaway: signs the E2E webhook payloads
+
+
+def seed_staff(conn: Any, password_hash: str) -> dict[str, str]:  # noqa: ANN401
+    """Support and Admin users with TOTP secrets (E2E-6); the secrets go to Playwright."""
+    from tradelens.core.totp import encrypt_secret, new_secret
+    from tradelens.modules.accounts.public import create_account, set_staff_totp
+
+    out = {}
+    for role in ("support", "admin"):
+        uid = create_account(conn, f"{role}@e2e.test", role, password_hash)
+        secret = new_secret()
+        set_staff_totp(conn, uid, encrypt_secret(TOTP_KEY, secret))
+        out[f"E2E_{role.upper()}_EMAIL"] = f"{role}@e2e.test"
+        out[f"E2E_{role.upper()}_TOTP"] = secret
+    return out
+
+
+def seed_paying_customer(conn: Any, password_hash: str, now: datetime) -> None:  # noqa: ANN401
+    """refund@e2e.test: Pro monthly through Razorpay with one captured first payment (E2E-6)."""
+    from sqlalchemy import text
+
+    from tradelens.modules.accounts.public import create_account
+
+    uid = create_account(conn, "refund@e2e.test", "customer", password_hash)
+    sub = conn.execute(text(
+        "INSERT INTO subscriptions (user_id, plan_code, source, currency, status,"
+        " current_period_end, razorpay_subscription_id) VALUES (:u, 'pro_monthly', 'razorpay',"
+        " 'INR', 'active', :end, 'sub_e2erefund0001') RETURNING id"),
+        {"u": uid, "end": now + timedelta(days=30)}).scalar()  # fmt: skip
+    conn.execute(text(
+        "INSERT INTO payments (user_id, subscription_id, plan_code, amount_minor, currency,"
+        " razorpay_payment_id, status, is_first_payment, paid_at) VALUES (:u, :s, 'pro_monthly',"
+        " 99900, 'INR', 'pay_e2erefund0001', 'captured', true, :t)"),
+        {"u": uid, "s": sub, "t": now - timedelta(days=1)})  # fmt: skip
 
 
 def wait_http(url: str, seconds: int = WAIT_S) -> None:
@@ -228,6 +276,11 @@ def main() -> int:
                    "APP_URL": f"http://localhost:{WEB_PORT}",
                    # every E2E sign-up comes from one IP; the 5/min limit has its own API test
                    "RATE_LIMIT_ANON_PER_IP_PER_MIN": "60",
+                   # Day 7: fake Razorpay, a throwaway webhook secret, the admin app
+                   "RAZORPAY_MODE": "test", "RAZORPAY_GATEWAY": "fake",
+                   "RAZORPAY_WEBHOOK_SECRET_TEST": WEBHOOK_SECRET,
+                   "TOTP_ENCRYPTION_KEY": TOTP_KEY, "CF_ACCESS_ENABLED": "false",
+                   "ADMIN_URL": f"http://localhost:{ADMIN_PORT}",
                    "CONFIG_DIR": str(REPO / "config")}  # fmt: skip
         procs.append(subprocess.Popen(  # noqa: S603
             [sys.executable, "-m", "uvicorn", "tradelens.app.main:create_app", "--factory",
@@ -243,7 +296,13 @@ def main() -> int:
         procs.append(subprocess.Popen(  # noqa: S603
             [NPX, "next", "start", "-p", str(WEB_PORT)], cwd=WEB, env=web_env))  # fmt: skip
         wait_http(f"http://localhost:{WEB_PORT}/healthz")
-        test_env = {**os.environ, **extra, "E2E_BASE_URL": f"http://localhost:{WEB_PORT}"}
+        subprocess.run([NPM, "run", "build"], cwd=ADMIN_WEB, env=web_env, check=True)  # noqa: S603
+        procs.append(subprocess.Popen(  # noqa: S603
+            [NPX, "next", "start", "-p", str(ADMIN_PORT)], cwd=ADMIN_WEB, env=web_env))  # fmt: skip
+        wait_http(f"http://localhost:{ADMIN_PORT}/healthz")
+        test_env = {**os.environ, **extra, "E2E_BASE_URL": f"http://localhost:{WEB_PORT}",
+                    "E2E_ADMIN_URL": f"http://localhost:{ADMIN_PORT}",
+                    "E2E_WEBHOOK_SECRET": WEBHOOK_SECRET}  # fmt: skip
         cmd = [NPX, "playwright", "test", *[a for a in sys.argv[1:] if a != "--load"]]
         return subprocess.run(cmd, cwd=WEB, env=test_env, check=False).returncode  # noqa: S603
     finally:

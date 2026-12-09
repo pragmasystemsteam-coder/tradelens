@@ -1,5 +1,41 @@
 """Public interface of billing for other modules and the CLI (ADR-0001 section 4)."""
 
+from tradelens.modules.billing.checkout import (
+    admin_plans,
+    cancel,
+    change_plan,
+    checkout,
+    claim_founder_slot,
+    list_plans,
+    manual_plan_change,
+    subscription_history,
+    subscription_view,
+)
+from tradelens.modules.billing.common import (
+    BillingRules,
+    Changes,
+    announce,
+    billing_rules,
+    settle,
+)
+from tradelens.modules.billing.jobs import (
+    expire_due,
+    release_lapsed_reservations,
+    trial_ending_mails,
+)
+from tradelens.modules.billing.ports import GatewayError, PaymentGateway, UnconfiguredGateway
+from tradelens.modules.billing.refunds import (
+    approve_refund,
+    list_payments,
+    my_refunds,
+    payment_receipt,
+    refund_detail,
+    refund_queue,
+    reject_refund,
+    request_refund,
+)
+from tradelens.modules.billing.repository.payments import failed_events
+from tradelens.modules.billing.repository.subscriptions import currency_for, founder_slots
 from tradelens.modules.billing.service import (
     LIMIT_KEYS,
     PlanConfigError,
@@ -18,22 +54,63 @@ from tradelens.modules.billing.service import (
     save_plan_rows,
     start_trial,
 )
+from tradelens.modules.billing.webhook import (
+    EventContext,
+    event_id_for,
+    receive,
+    webhook_signature_ok,
+)
 
 __all__ = [
     "LIMIT_KEYS",
+    "BillingRules",
+    "Changes",
+    "EventContext",
+    "GatewayError",
+    "PaymentGateway",
     "PlanConfigError",
     "PlanRows",
+    "UnconfiguredGateway",
     "account_summary",
+    "admin_plans",
+    "announce",
+    "approve_refund",
+    "billing_rules",
     "build_plan_rows",
     "cached_entitlements",
+    "cancel",
+    "change_plan",
+    "checkout",
+    "claim_founder_slot",
     "create_manual_subscription",
+    "currency_for",
     "email_hash",
     "end_subscriptions",
     "entitlements",
+    "event_id_for",
+    "expire_due",
+    "failed_events",
+    "founder_slots",
     "invalidate_entitlements",
+    "list_payments",
+    "list_plans",
+    "manual_plan_change",
+    "my_refunds",
     "paid_subscription_live",
+    "payment_receipt",
     "plan_is_default",
+    "receive",
+    "refund_detail",
+    "refund_queue",
+    "reject_refund",
+    "release_lapsed_reservations",
+    "request_refund",
     "resolve_limits",
     "save_plan_rows",
+    "settle",
     "start_trial",
+    "subscription_history",
+    "subscription_view",
+    "trial_ending_mails",
+    "webhook_signature_ok",
 ]

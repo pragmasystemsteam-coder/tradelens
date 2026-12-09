@@ -196,6 +196,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link className="link-button" href="/account/profile">
                   Profile and account
                 </Link>
+                <Link className="link-button" href="/account/subscription">
+                  Subscription and payments
+                </Link>
                 <Link className="link-button" href="/methodology">
                   How scores work
                 </Link>
