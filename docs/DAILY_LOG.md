@@ -256,7 +256,7 @@ Change request CR-006 groups the client-requested work outside the original plan
 **Found while testing** The new `/setups/ended` call matched an old E2E wait for `/api/v1/setups`; E2E sign-ins from one IP hit the 20/min login limit (E2E raises it; Day 9 specs use their own users); E2E-seeded setups were dated from their zone (up to 500 h old) and are now dated 2 h back.
 
 **Problems / open**
-- UI-06 (watchlist select padding) and UI-07 (profile footer time zone) to confirm in the browser on the redeployed demo; the code path for UI-07 already refreshes `/me`.
+- Demo after deploy (browser): landing Menu at 375 px and back to desktop; Free chart select disables the 4 Pro instruments and `/chart/XAU_USD/1h` makes no XAU request; 20 rapid switches and the 4-chart layout at 1440 px: no 429, one stream, all panes painted. UI-06: selects are 44 px controls with no extra padding. UI-07: footer follows the saved time zone at once (pro@demo.test set to Asia/Calcutta and back to UTC). Follow-up (not deployed): Rename/Delete aligned with the watchlist name.
 - An ended setup gets no later `setup_invalidated` alert. Admin search resolves each row's plan separately (two queries per row, max 50).
 - Day 8 mediums still open (rule activation cancel, profile alert edge cases, APP_ENV default).
 
