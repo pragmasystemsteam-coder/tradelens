@@ -1,6 +1,7 @@
 "use client";
 
 import { Tip } from "@/components/ui/Tip";
+import { FACTOR_LABELS } from "@/lib/methodology";
 import { formatPrice } from "@/lib/price";
 import { formatTime } from "@/lib/time";
 import type { AnalysisPayload } from "@/lib/types";
@@ -26,18 +27,7 @@ const CHECK: Record<string, string> = {
   displacement: "Displacement within the break window",
   zone_in_move: "OB or FVG inside the move",
 };
-const FACTOR: Record<string, string> = {
-  break: "Structure break with displacement",
-  sweep: "Liquidity sweep",
-  fvg: "Fair value gap in the move",
-  ob_fresh: "Fresh order block",
-  room: "Room to opposing liquidity",
-  spread_session: "Spread and session",
-  htf_trend: "Higher-timeframe trend",
-  htf_zone: "Inside a higher-timeframe zone",
-  ltf_confirm: "Lower-timeframe confirmation",
-  no_conflict: "No conflicting zone",
-};
+const FACTOR = FACTOR_LABELS;
 const ARROW: Record<string, string> = { bull: "▲", bear: "▼" };
 const TREND: Record<string, string> = { bull: "Up", bear: "Down" };
 

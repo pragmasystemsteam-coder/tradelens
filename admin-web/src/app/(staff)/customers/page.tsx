@@ -6,7 +6,14 @@ import { type FormEvent, useState } from "react";
 import { api, explain } from "@/lib/api";
 import { utc } from "@/lib/format";
 
-type Card = { id: string; email: string; name: string; role: string; created_at: string };
+type Card = {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  created_at: string;
+  plan?: { code: string; name: string };
+};
 
 // Customers (Detailed Design 5.3): search by email, 3 characters or more.
 export default function CustomersPage() {
@@ -53,6 +60,7 @@ export default function CustomersPage() {
                 <tr>
                   <th scope="col">Email</th>
                   <th scope="col">Name</th>
+                  <th scope="col">Plan</th>
                   <th scope="col">Role</th>
                   <th scope="col">Joined (UTC)</th>
                 </tr>
@@ -64,6 +72,7 @@ export default function CustomersPage() {
                       <Link href={`/customers/${c.id}`}>{c.email}</Link>
                     </td>
                     <td>{c.name || "—"}</td>
+                    <td data-testid="customer-plan">{c.plan?.name ?? "—"}</td>
                     <td>{c.role}</td>
                     <td>{utc(c.created_at)}</td>
                   </tr>

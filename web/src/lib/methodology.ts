@@ -1,3 +1,18 @@
+// Plain names of the score factors (setup detail, analysis, admin rules). Day 9: the client
+// saw the raw code "no_conflict"; every code of the rule weights has a label (unit-tested).
+export const FACTOR_LABELS: Record<string, string> = {
+  break: "Structure break with displacement",
+  sweep: "Liquidity sweep",
+  fvg: "Fair value gap in the move",
+  ob_fresh: "Fresh order block",
+  room: "Room to opposing liquidity",
+  spread_session: "Spread and session",
+  htf_trend: "Higher-timeframe trend",
+  htf_zone: "Inside a higher-timeframe zone",
+  ltf_confirm: "Lower-timeframe confirmation",
+  no_conflict: "No opposing higher-timeframe zone nearby",
+};
+
 // Every tooltip in the app links to one of these anchors on /methodology (NFR-15).
 // The methodology page renders a section per anchor; E2E-2 checks they all exist.
 
@@ -5,12 +20,12 @@ export const METHODOLOGY = [
   {
     id: "quality-score",
     title: "Quality score (Q)",
-    text: "Q (0 to 100) rates the setup on its own timeframe: a structure break with displacement (25), a liquidity sweep before it (20), a fair value gap in the move (20), a fresh order block (15), room to the opposing liquidity (15) and spread and session (5).",
+    text: "Q (0 to 100) rates the setup on its own timeframe: a structure break with displacement (25 when strong, 15 otherwise), a liquidity sweep before it (20), a fair value gap in the move (20), a fresh order block (15), room to the opposing liquidity (15 for 2 ATR or more, 8 for 1 ATR) and spread and session (5).",
   },
   {
     id: "context-score",
     title: "Context score (C)",
-    text: "C (0 to 100) rates how the higher timeframes agree: their trend (40), whether the zone sits inside a higher-timeframe zone (30) and a lower-timeframe confirmation after the zone is touched (30).",
+    text: "C (0 to 100) rates how the higher timeframes agree: their trend (40 when both agree, 20 when one does), whether the zone sits inside a higher-timeframe zone (30), a lower-timeframe confirmation after the zone is touched (20) and no opposing higher-timeframe zone nearby (10): no opposite zone within 1 ATR of the setup's zone.",
   },
   {
     id: "combined-score",

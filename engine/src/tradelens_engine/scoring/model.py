@@ -132,7 +132,9 @@ class Factor:
                 "reason": self.reason}  # fmt: skip
 
 
-Reason = Literal["created", "ltf_confirmation", "zone_invalidated", "zone_expired"]
+Reason = Literal[
+    "created", "ltf_confirmation", "zone_invalidated", "zone_expired", "target_reached", "aged_out"
+]
 
 
 @dataclass(frozen=True, slots=True)

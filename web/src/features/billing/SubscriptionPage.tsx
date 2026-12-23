@@ -11,8 +11,10 @@ import {
   bannerFor,
   formatDate,
   formatMoney,
+  manualPlanNote,
   type Payment,
   PAYMENT_STATUS,
+  planEyebrow,
   type RefundRequest,
   REFUND_STATUS,
   type SubscriptionView,
@@ -60,6 +62,7 @@ export function SubscriptionPage() {
     ? plans.find((p) => !p.offer && p.interval && p.interval !== sub.interval)
     : undefined;
   const banner = bannerFor(sub, tz);
+  const manual = manualPlanNote(sub, tz);
 
   async function act(path: string, body?: unknown) {
     setBusy(true);
@@ -104,7 +107,7 @@ export function SubscriptionPage() {
       <section className="sub-card" aria-labelledby="sub-plan" data-testid="subscription-card">
         <div className="sub-card__main">
           <span className="sub-card__eyebrow" id="sub-plan">
-            {view ? `${view.plan.name} · ${statusLabel(sub?.status)}` : "Loading…"}
+            {view ? planEyebrow(view.plan.name, sub) : "Loading…"}
           </span>
           {sub?.amount_minor != null && sub.currency && (
             <strong className="sub-card__price">
@@ -115,6 +118,11 @@ export function SubscriptionPage() {
           {sub?.current_period_end && paid && !sub.cancel_at_period_end && (
             <span className="muted">
               Renews on {formatDate(sub.current_period_end, tz)} · paid in {sub.currency}
+            </span>
+          )}
+          {manual && (
+            <span className="muted" data-testid="manual-plan">
+              {manual}
             </span>
           )}
           {!sub && view && <span className="muted">You are on the free plan.</span>}
@@ -225,21 +233,6 @@ export function SubscriptionPage() {
       )}
     </div>
   );
-}
-
-function statusLabel(status: string | undefined): string {
-  switch (status) {
-    case "active":
-      return "Active";
-    case "grace":
-      return "Payment failed";
-    case "cancelled":
-      return "Cancelled";
-    case "trialing":
-      return "Trial";
-    default:
-      return "Free";
-  }
 }
 
 function RefundDialog({

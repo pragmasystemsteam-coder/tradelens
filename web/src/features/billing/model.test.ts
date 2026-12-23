@@ -2,7 +2,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { bannerFor, cardsFor, formatMoney, perMonth, type PlanItem } from "./model.ts";
+import {
+  bannerFor,
+  cardsFor,
+  formatMoney,
+  manualPlanNote,
+  perMonth,
+  planEyebrow,
+  type PlanItem,
+  type Subscription,
+} from "./model.ts";
 
 const plan = (over: Partial<PlanItem>): PlanItem => ({
   code: "x",
@@ -94,5 +103,54 @@ describe("bannerFor", () => {
       /Pro trial ends 1 December 2026/,
     );
     assert.equal(bannerFor(null, tz), null);
+  });
+});
+
+const sub = (over: Partial<Subscription>): Subscription => ({
+  id: "s",
+  status: "active",
+  source: "razorpay",
+  plan_code: "pro_monthly",
+  plan_name: "Pro monthly",
+  currency: "INR",
+  interval: "month",
+  amount_minor: 99900,
+  is_founder: false,
+  trial_ends_at: null,
+  current_period_end: null,
+  cancel_at_period_end: false,
+  grace_until: null,
+  pending_plan_code: null,
+  pending_plan_name: null,
+  pending_effective_at: null,
+  grants_access: true,
+  ...over,
+});
+
+describe("manualPlanNote (Day 9, report issue 6)", () => {
+  it("names the team and the end date of a manual plan", () => {
+    const note = manualPlanNote(
+      sub({ source: "manual", current_period_end: "2027-01-31T00:00:00Z" }),
+      "UTC",
+    );
+    assert.match(note ?? "", /^Plan set by the TradeLens team · ends 31 January 2027$/);
+  });
+  it("says when a manual plan has no end date", () => {
+    assert.equal(
+      manualPlanNote(sub({ source: "manual" }), "UTC"),
+      "Plan set by the TradeLens team · no end date",
+    );
+  });
+  it("is null for Razorpay and trial plans", () => {
+    assert.equal(manualPlanNote(sub({}), "UTC"), null);
+    assert.equal(manualPlanNote(sub({ source: "trial" }), "UTC"), null);
+    assert.equal(manualPlanNote(null, "UTC"), null);
+  });
+});
+
+describe("planEyebrow", () => {
+  it("does not repeat Free (was FREE · FREE)", () => {
+    assert.equal(planEyebrow("Free", null), "Free");
+    assert.equal(planEyebrow("Pro monthly", sub({})), "Pro monthly · Active");
   });
 });

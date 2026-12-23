@@ -235,3 +235,29 @@ Change request CR-006 groups the client-requested work outside the original plan
 - The admin Plans page has no billing-country table or per-plan limits (not in the API yet); "New from active" takes changes as JSON.
 
 **Tomorrow (Day 9: 3.8, 3.9, 3.10 and Analyse mode)** Designs for System status and the public pages need approval first.
+
+## Day 9 — 23 Dec 2026 (fixes from the client's demo test reports of 13-14 Dec; branch `day9` from `day8`, not committed)
+
+**Done (test-first: each named test was written and seen failing before the code)**
+- Not a bug: "no candles for Fri 12 Dec". 12 Dec 2026 was a Saturday; the server has Fri 11 Dec with 22 hourly candles to the 22:00 UTC close and Sun 13 Dec from the 22:00 UTC open. Gap detection unchanged; explained in the reply note and the guide.
+- Issue 2 (high) stream 429: per-tab `stream=` UUID (sessionStorage) is the slot member of `sse:slots:{user}`; `sse:slot:{user}:{member}` names the owning connection; a reconnect replaces the tab's slot, publishes an internal `stream.replaced` and the old stream also re-checks ownership after subscribing and at each ping. Client hub debounces topic changes 300 ms (injectable, unit-tested), duplicated tabs take a new ID and reopen, chart loads wait 200 ms while switching. Disconnects are noticed at the 1 s poll (test). Cap of 6 holds across tabs.
+- Issue 2 (high) Free gating: Pro instruments disabled in the chart select; the Panel waits for `/instruments` and requests nothing for a gated instrument (upgrade card). Locked asset chips are `aria-disabled` with an "on Pro · See Pro" prompt.
+- Issue 3 ended setups (limits confirmed by the user today: 15m 12 h, 1H 2 days, 4H 7 days; "Recently ended" 3 days): engine `reevaluate(candles=...)` adds `target_reached` (opposing level before a zone return; a candle touching both counts as a return) and `aged_out` (at confirm + limit); earliest end wins; never dated before the LTF revision. Worker feeds stored candles per timeframe (clamped to the age window). Migration 0006 (statuses, revision reasons, `setups_ended` index). `GET /api/v1/setups/ended`; the ranked list also drops overdue rows at read time (weekends). Scanner "Recently ended" section; setup detail shows an "Ended" badge.
+- Issue 4/5: Methodology text from r1.0 weights (unit test reads the rule file); `FACTOR_LABELS` shared ("No opposing higher-timeframe zone nearby"); `free_explanation` strips C sentences server-side (API test).
+- Issue 6 watchlists: rename/delete UI with a confirm dialog, empty-name message, `official` {trend, active_zones, zone_state} per row (API test). Issue 7 subscription: manual-plan note, "Free" once. Issue 8 sign-out: `beginLogout()` then a full load of `/login`. Issue 9 landing `PublicMenu` (button + drawer, Esc/outside/resize closes). Issue 10 Setup tab shows only the chart instrument's setup (stale-response guard).
+- Low batch: landing USD "coming soon" (`payableCurrencies` from Razorpay plan IDs), `ConfirmDialog` (native modal) for drawings/alerts/profiles/watchlists, plain liquidity labels with overlap skipping, "last" for a stale price, accessible names (chips, rows with descriptions, tabs, name fields), page titles, "More about ..." tips, "1 linked alert", preset badge vs "Custom settings", scanner market-closed banner, cooldown on every alert row, admin plan column, customer Activity (Admins only; Support gets null), weights table, `utc()` for any ISO time, rules table no longer overflows.
+- Default vs Intraday identical: config, not code (both presets in r1.0.json hold the same placeholder values, D-03).
+- Feature guide regenerated (generator rebuilt: `Project_1/reports/generators/`); Day 9 report and the client reply note drafted.
+
+**Result** ruff + format clean (333 files); mypy engine 31 / backend 143 clean; import-linter 8 + 1 kept; `pytest` **605 passed**; `scripts/test_db.py` **251 passed**; web typecheck, lint, 61 unit tests and build clean; admin-web typecheck, lint, 5 unit tests and build clean; **E2E 25 passed** (8 new in `web/e2e/day9.spec.ts`; alerts and scanner specs updated).
+
+**Reviews** code, security, React and Python reviewers. Highs fixed: duplicated-tab stream ping-pong; a stream replaced before subscribing could stay open outside the cap; watchlist rename/delete state leaked across lists; chart shortcuts acted behind the new dialog; a Pro URL loaded data before `/instruments`; rapid switching used up the 120/min API limit (debounce, `/me` retry on 429). Mediums fixed: weekend ageing (read-time filter), rebuild cost (candle clamp, target scan stops at the limit), row aria-label hid details (aria-describedby), dialog padding clicks cancelled it, delete double-click.
+
+**Found while testing** The new `/setups/ended` call matched an old E2E wait for `/api/v1/setups`; E2E sign-ins from one IP hit the 20/min login limit (E2E raises it; Day 9 specs use their own users); E2E-seeded setups were dated from their zone (up to 500 h old) and are now dated 2 h back.
+
+**Problems / open**
+- UI-06 (watchlist select padding) and UI-07 (profile footer time zone) to confirm in the browser on the redeployed demo; the code path for UI-07 already refreshes `/me`.
+- An ended setup gets no later `setup_invalidated` alert. Admin search resolves each row's plan separately (two queries per row, max 50).
+- Day 8 mediums still open (rule activation cancel, profile alert edge cases, APP_ENV default).
+
+**Next** With approval: commit, push, deploy to the demo, browser checks with qa users, send the reply note.

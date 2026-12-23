@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -105,3 +105,36 @@ def best_setups(
     return {r["instrument"]: {"id": r["id"], "timeframe": r["timeframe"],
                               "direction": r["direction"], "combined": r["combined"],
                               "confirm_time": iso(r["confirm_time"])} for r in rows}  # fmt: skip
+
+
+ENDED_WINDOW = timedelta(days=3)  # "Recently ended" on the scanner (agreed 23 Dec 2026)
+ENDED_LIMIT = 20
+ENDED = text(
+    "SELECT s.id, s.instrument, i.display_name, s.asset_class, s.timeframe, s.direction,"
+    " s.combined, s.status, s.status_time, s.confirm_time FROM setups s"
+    " JOIN instruments i ON i.code = s.instrument"
+    " WHERE s.settings_hash = :h AND s.status IN ('target_reached','aged_out')"
+    " AND s.status_time > :since AND s.asset_class = ANY(:classes)"
+    " ORDER BY s.status_time DESC, s.id LIMIT :n"
+)
+
+
+def recently_ended(
+    conn: Connection, settings_hash: str, now: datetime, asset_classes: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    """Setups that played out or aged out in the last 3 days, newest first (Day 9)."""
+    rows = conn.execute(
+        ENDED,
+        {
+            "h": settings_hash,
+            "since": now - ENDED_WINDOW,
+            "classes": list(asset_classes),
+            "n": ENDED_LIMIT,
+        },
+    ).mappings()
+    return [{"id": r["id"].strip(), "instrument": r["instrument"],
+             "display_name": r["display_name"], "asset_class": r["asset_class"],
+             "timeframe": r["timeframe"], "direction": r["direction"],
+             "combined": r["combined"], "status": r["status"],
+             "ended_at": iso(r["status_time"]),
+             "confirm_time": iso(r["confirm_time"])} for r in rows]  # fmt: skip

@@ -21,3 +21,11 @@ describe("display", () => {
     assert.equal(money(null, "INR"), "—");
   });
 });
+
+describe("utc: any ISO time (Day 9, report issue 16)", () => {
+  it("drops microseconds and offsets", () => {
+    assert.equal(utc("2026-12-09T21:26:03.123456+00:00"), "2026-12-09 21:26");
+    assert.equal(utc("2026-12-09T23:26:03.5+02:00"), "2026-12-09 21:26");
+    assert.equal(utc("2026-12-09T21:26:03Z"), "2026-12-09 21:26");
+  });
+});

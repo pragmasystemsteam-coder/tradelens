@@ -95,6 +95,28 @@ export function formatDate(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone }).format(new Date(iso));
 }
 
+/** Day 9 (client report issue 6): a plan set by staff has no Razorpay controls to show. */
+export function manualPlanNote(sub: Subscription | null, timeZone: string): string | null {
+  if (!sub || sub.source !== "manual") return null;
+  const end = sub.current_period_end
+    ? `ends ${formatDate(sub.current_period_end, timeZone)}`
+    : "no end date";
+  return `Plan set by the TradeLens team · ${end}`;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  active: "Active",
+  grace: "Payment failed",
+  cancelled: "Cancelled",
+  trialing: "Trial",
+};
+
+/** "Pro monthly · Active"; just "Free" without a subscription (was "Free · Free"). */
+export function planEyebrow(planName: string, sub: Subscription | null): string {
+  if (!sub) return planName;
+  return `${planName} · ${STATUS_LABELS[sub.status] ?? "Ended"}`;
+}
+
 /** The banner of Account › Subscription (DD 5.2), or null. */
 export function bannerFor(sub: Subscription | null, timeZone: string): string | null {
   if (!sub) return null;

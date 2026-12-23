@@ -2,20 +2,17 @@ import { Disclaimer } from "@/components/ui/Disclaimer";
 import { LockIcon } from "@/components/ui/Icons";
 import { ProLock } from "@/components/ui/ProLock";
 import { Tip } from "@/components/ui/Tip";
+import { FACTOR_LABELS } from "@/lib/methodology";
 import { formatPrice } from "@/lib/price";
 import { formatTime } from "@/lib/time";
 import type { SetupDetail } from "@/lib/types";
 
-const FACTOR_NAMES: Record<string, string> = {
-  break: "Structure break with displacement",
-  sweep: "Liquidity sweep",
-  fvg: "Fair value gap in the move",
-  ob_fresh: "Fresh order block",
-  room: "Room to opposing liquidity",
-  spread_session: "Spread and session",
-  htf_trend: "Higher-timeframe trend",
-  htf_zone: "Inside a higher-timeframe zone",
-  ltf_confirm: "Lower-timeframe confirmation",
+// Day 9: a setup opened from "Recently ended" (or history) says it is no longer live.
+const ENDED_STATUS: Record<string, string> = {
+  target_reached: "Ended: target reached",
+  aged_out: "Ended: too old",
+  invalidated: "Invalidated",
+  expired: "Zone expired",
 };
 
 // Score tiles, "why it scored", explanation, levels and times of one setup (Detailed Design 5.2).
@@ -36,6 +33,11 @@ export function SetupPanel({ setup, timeZone }: { setup: SetupDetail; timeZone: 
         <span className={`badge badge--${setup.direction}`}>
           <span aria-hidden="true">{bull ? "▲" : "▼"}</span> {bull ? "Bullish" : "Bearish"}
         </span>
+        {setup.status !== "confirmed" && (
+          <span className="badge badge--ended" data-testid="setup-status">
+            {ENDED_STATUS[setup.status] ?? setup.status}
+          </span>
+        )}
       </div>
       <div className="tiles">
         <div className="tile tile--main">
@@ -67,7 +69,7 @@ export function SetupPanel({ setup, timeZone }: { setup: SetupDetail; timeZone: 
       <ul className="factors" data-testid="factors">
         {setup.factors.map((f) => (
           <li key={f.code} className={f.locked ? "factor factor--locked" : "factor"}>
-            <span>{FACTOR_NAMES[f.code] ?? f.code}</span>
+            <span>{FACTOR_LABELS[f.code] ?? f.code}</span>
             <i
               className="factor__bar"
               aria-hidden="true"

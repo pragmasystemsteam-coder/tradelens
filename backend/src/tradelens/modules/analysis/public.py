@@ -66,9 +66,11 @@ from tradelens.modules.analysis.setups import (
     scorer_for,
 )
 from tradelens_engine import ALLOWED_VALUES, Settings, SettingsError
+from tradelens_engine.scoring.reevaluate import AGE_LIMITS
 
 __all__ = [
     "ACTIVE_ZONE_STATES",
+    "AGE_LIMITS",
     "ALLOWED_VALUES",
     "ActiveRule",
     "AnalysisStore",

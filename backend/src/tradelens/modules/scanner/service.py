@@ -10,15 +10,17 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection
 
 from tradelens.core.errors import not_found, validation_error
 from tradelens.core.limits import Limits
-from tradelens.modules.analysis.public import official_rule, rank
+from tradelens.modules.analysis.public import AGE_LIMITS, official_rule, rank
 from tradelens.modules.scanner import repository
 
 TF_PROFILE = {"15m": "scalping", "1h": "intraday", "4h": "swing"}
@@ -139,6 +141,53 @@ def lock_factors(factors: Iterable[Mapping[str, Any]], mtf_full: bool) -> list[d
     return out
 
 
+def drop_overdue(rows: Iterable[Mapping[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Rows still inside their timeframe's age limit (Day 9 review fix).
+
+    The worker ends an old setup at its next close; over a weekend or a delayed feed no close
+    runs, so the list hides overdue rows itself until then.
+    """
+    out = []
+    for r in rows:
+        limit = AGE_LIMITS.get(str(r.get("timeframe")))
+        t = r.get("confirm_time")
+        if limit is not None and t:
+            confirmed = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+            if confirmed + limit <= now:
+                continue
+        out.append(dict(r))
+    return out
+
+
+SENTENCE = re.compile(r"\S.*?\((?:\+\d+|0) of \d+\)\.")
+PRO_NOTE = "Pro shows how the higher timeframes scored."
+
+
+def free_explanation(explanation: str, factors: Sequence[Mapping[str, Any]]) -> str:
+    """The explanation without the C sentences, for ``mtf_detail: strip`` (Day 9, issue 5).
+
+    The engine writes ``{head} Met: {sentences} Missed: {sentences}``: one sentence per factor
+    ending ``(+N of M).`` / ``(0 of M).``, met factors first, each group in factor order. When
+    the text does not parse that way, only the headline is kept (nothing Pro-only leaks).
+    """
+    head, sep, rest = explanation.partition(" Met: ")
+    met_text, sep2, missed_text = rest.rpartition(" Missed: ")
+    fallback = f"{head.strip()} {PRO_NOTE}"
+    if not sep or not sep2:
+        return fallback
+    met = [f for f in factors if f["points"] > 0]
+    missed = [f for f in factors if f["points"] == 0]
+    out: list[list[str]] = []
+    for group, text in ((met, met_text), (missed, missed_text)):
+        found = [] if text.strip() == "none." else SENTENCE.findall(text)
+        if len(found) != len(group):
+            return fallback
+        out.append([sentence for f, sentence in zip(group, found, strict=True)
+                    if f["score"] == "Q"])  # fmt: skip
+    return (f"{head} Met: {' '.join(out[0]) or 'none.'} Missed: {' '.join(out[1]) or 'none.'}"
+            f" {PRO_NOTE}")  # fmt: skip
+
+
 def setup_detail(conn: Connection, setup_id: str, limits: Limits) -> dict[str, Any]:
     """``GET /setups/{id}`` (DD 4.2): row, factors, explanation, MTF strip and revisions.
 
@@ -156,7 +205,9 @@ def setup_detail(conn: Connection, setup_id: str, limits: Limits) -> dict[str, A
             "trend_external": trends.get(tf, (None, None))[1]}
            for tf, role in PROFILE_TFS[row["profile"]]]  # fmt: skip
     return {**row["row"], "factors": lock_factors(row["factors"], limits.mtf_full),
-            "explanation": row["explanation"], "opposing_level": row["opposing_level"],
+            "explanation": row["explanation"] if limits.mtf_full
+            else free_explanation(row["explanation"], row["factors"]),
+            "opposing_level": row["opposing_level"],
             "origin_time": row["origin_time"], "rule_version": row["rule_version"],
             "scoring_version": row["scoring_version"], "mtf": mtf,
             "revisions": repository.fetch_revisions(conn, setup_id)}  # fmt: skip

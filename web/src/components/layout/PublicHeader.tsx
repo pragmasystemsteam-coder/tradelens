@@ -3,6 +3,8 @@ import Link from "next/link";
 import { LogoMark } from "@/components/ui/Icons";
 import { ThemeSwitch } from "@/components/ui/ThemeSwitch";
 
+import { PublicMenu } from "./PublicMenu";
+
 // Header for pages that need no sign-in: landing, sign in, sign up, methodology, terms, privacy.
 // `sections` adds in-page links (landing only); the actions are always Sign in and Start free.
 export function PublicHeader({ sections = false }: { sections?: boolean }) {
@@ -25,9 +27,10 @@ export function PublicHeader({ sections = false }: { sections?: boolean }) {
           <Link className="button button--secondary" href="/login">
             Sign in
           </Link>
-          <Link className="button" href="/signup">
+          <Link className="button public-header__start" href="/signup">
             Start free
           </Link>
+          <PublicMenu sections={sections} />
         </div>
       </div>
     </header>

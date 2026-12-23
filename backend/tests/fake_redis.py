@@ -106,6 +106,9 @@ class FakeRedis:
     def zcard(self, name):
         return len(self._zset(name))
 
+    def zset_score(self, name, member):
+        return self._zset(name).get(member)
+
     def ping(self):
         return True
 
@@ -192,3 +195,12 @@ class AsyncFakeRedis:
 
     async def zcard(self, name):
         return self.sync.zcard(name)
+
+    async def zscore(self, name, member):
+        return self.sync.zset_score(name, member)
+
+    async def delete(self, *names):
+        return self.sync.delete(*names)
+
+    async def publish(self, channel, message):
+        return self.sync.publish(channel, message)

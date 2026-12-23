@@ -353,3 +353,26 @@ def test_manual_period_end_capped(db, api):
                    json={"plan_code": plan_code("pro_monthly"), "reason": "Long goodwill",
                          "period_end": "2036-01-01T00:00:00Z"})  # fmt: skip
     assert r.status_code == 400
+
+
+def test_customer_list_plan_and_detail_activity(db, api):
+    """Day 9 (report issue 16): plan column in the list, activity on the customer page."""
+    app, _, _, _ = api
+    email, uid = new_user(db)
+    a_email, _, a_secret = new_staff(db)
+    admin = staff_signed_in(app, a_email, a_secret)
+    found = admin.get(f"/api/admin/v1/customers?email={email[:8]}").json()["items"]
+    me = next(c for c in found if c["id"] == uid)
+    assert me["plan"]["code"] == plan_code("free")
+    body = {"plan_code": plan_code("pro_monthly"), "reason": "Demo account for review"}
+    assert admin.post(f"/api/admin/v1/customers/{uid}/plan", headers=idem(),
+                      json=body).status_code == 200  # fmt: skip
+    found = admin.get(f"/api/admin/v1/customers?email={email[:8]}").json()["items"]
+    assert next(c for c in found if c["id"] == uid)["plan"]["code"] == plan_code("pro_monthly")
+    activity = admin.get(f"/api/admin/v1/customers/{uid}").json()["activity"]
+    assert activity[0]["action"] == "plan.change"
+    assert activity[0]["actor"] == a_email and activity[0]["reason"] == "Demo account for review"
+    assert "." not in activity[0]["at"][:19]  # no microseconds
+    s_email, _, s_secret = new_staff(db, "support")
+    support = staff_signed_in(app, s_email, s_secret)
+    assert support.get(f"/api/admin/v1/customers/{uid}").json()["activity"] is None

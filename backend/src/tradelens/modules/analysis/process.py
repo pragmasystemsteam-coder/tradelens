@@ -24,6 +24,7 @@ from typing import Any, Protocol
 from tradelens.modules.analysis.setups import SetupChanges, SetupScorer, setup_from_engine_json
 from tradelens.modules.market_data.public import SeriesStatus, StoredCandle
 from tradelens_engine.multi import BatchResult, step_batch
+from tradelens_engine.scoring.reevaluate import AGE_LIMITS
 from tradelens_engine.series import SeriesState
 from tradelens_engine.settings import Settings
 from tradelens_engine.types import Candle
@@ -93,6 +94,18 @@ def to_engine(candle: StoredCandle) -> Candle:
                   candle.bid_c, candle.ask_c)  # fmt: skip
 
 
+def setup_candles(
+    candles: CandleSource, instrument: str, since: Mapping[str, datetime], now: datetime
+) -> dict[str, list[Candle]]:
+    """Stored candles per setup timeframe, from the oldest open break, closed by ``now``.
+
+    Feeds the ``target_reached`` check (Day 9). A setup lives at most 7 days (``AGE_LIMITS``),
+    so this is at most a few hundred candles per instrument.
+    """
+    return {tf: [to_engine(r) for r in candles.load(instrument, tf, t) if r.close_time <= now]
+            for tf, t in since.items()}  # fmt: skip
+
+
 class CloseProcessor:
     """Steps closed candles for the official settings of one rule version."""
 
@@ -109,12 +122,23 @@ class CloseProcessor:
         self.settings_hash = cfg.hash(rule_version)
         self.scorer = scorer
 
-    def _setups(self, store: AnalysisStore, instrument: str, result: BatchResult) -> SetupChanges:
+    def _setups(
+        self, candles: CandleSource, store: AnalysisStore, instrument: str, result: BatchResult,
+        now: datetime,
+    ) -> SetupChanges:  # fmt: skip
         if self.scorer is None:
             return SetupChanges()
         docs = store.load_open_setups(instrument, self.settings_hash)
         open_setups = [setup_from_engine_json(d, self.scorer.weights) for d in docs]
-        return self.scorer.score(instrument, result, open_setups)
+        since: dict[str, datetime] = {}
+        new = (c for outs in result.outputs.values() for o in outs for c in o.setup_candidates)
+        for tf, t in [*((s.candidate.timeframe, s.candidate.confirm_time) for s in open_setups),
+                      *((c.timeframe, c.confirm_time) for c in new)]:  # fmt: skip
+            limit = AGE_LIMITS.get(tf)
+            t = t if limit is None else max(t, now - limit)  # older setups end by age anyway
+            since[tf] = min(since.get(tf, t), t)
+        bars = setup_candles(candles, instrument, since, now)
+        return self.scorer.score(instrument, result, open_setups, candles=bars)
 
     def _state(self, store: AnalysisStore, instrument: str, tf: str) -> SeriesState | None:
         raw = store.load_state(instrument, tf, self.settings_hash)
@@ -173,7 +197,7 @@ class CloseProcessor:
             return None
         meta = None if self.scorer is None else self.scorer.instruments.get(instrument)
         batch = CloseBatch(instrument, self.settings_hash, self.rule_version, result,
-                           self._setups(store, instrument, result),
+                           self._setups(candles, store, instrument, result, now),
                            "forex" if meta is None else meta.asset_class)  # fmt: skip
         store.save_batch(batch)
         return batch

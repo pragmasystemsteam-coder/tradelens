@@ -150,6 +150,7 @@ export function Workspace({
   const [sheet, setSheet] = useState(false);
   const [setup, setSetup] = useState<SetupDetail | null>(null);
   const [instruments, setInstruments] = useState<Instrument[]>([]);
+  const [instrumentsReady, setInstrumentsReady] = useState(false);
   const [states, setStates] = useState<(PanelState | null)[]>([null, null, null, null]);
   const handles = useRef<(PanelHandle | null)[]>([null, null, null, null]);
   const root = useRef<HTMLDivElement | null>(null);
@@ -199,7 +200,10 @@ export function Workspace({
   }, [layout, panels, link, sideOpen, me.user.id]);
 
   useEffect(() => {
-    void api<{ items: Instrument[] }>("/instruments").then((r) => setInstruments(r.items));
+    void api<{ items: Instrument[] }>("/instruments")
+      .then((r) => setInstruments(r.items))
+      .catch(() => undefined) // the API still refuses a plan's gated instrument
+      .finally(() => setInstrumentsReady(true));
   }, []);
 
   const count = phone ? 1 : (LAYOUTS.find((l) => l.value === layout)?.panels ?? 1);
@@ -207,9 +211,10 @@ export function Workspace({
   const activeIdx = shown.includes(active) ? active : 0;
   const cfg = panels[activeIdx] ?? panels[0];
 
-  // The address follows the active chart, without reloading the page.
+  // The address and the tab title follow the active chart, without reloading the page.
   useEffect(() => {
     if (!cfg) return;
+    document.title = `${cfg.instrument.replace("_", "/")} ${cfg.timeframe.toUpperCase()} chart · TradeLens`;
     const url = `/chart/${cfg.instrument}/${cfg.timeframe}${cfg.setupId ? `?setup=${cfg.setupId}` : ""}`;
     if (window.location.pathname + window.location.search !== url)
       window.history.replaceState(window.history.state, "", url);
@@ -344,7 +349,7 @@ export function Workspace({
         (t.closest("input, select, textarea, [contenteditable=true]") || t.isContentEditable)
       )
         return;
-      if (t?.closest("[role=menu], [role=alertdialog]")) return;
+      if (t?.closest("dialog, [role=menu], [role=alertdialog]")) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === "Escape") {
@@ -412,6 +417,7 @@ export function Workspace({
       variant={variant}
       tool={tool}
       state={state}
+      resetKey={`${layout}:${activeIdx}`}
       onTool={(t) => {
         setTool(t);
         if (variant === "sheet") setSheet(false);
@@ -624,6 +630,7 @@ export function Workspace({
               active={i === activeIdx}
               compact={count > 2}
               instruments={instruments}
+              instrumentsReady={instrumentsReady}
               tool={i === activeIdx ? tool : "select"}
               cancelNonce={cancelNonce}
               onActivate={() => setActive(i)}

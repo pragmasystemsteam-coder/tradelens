@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from redis.exceptions import RedisError
 from sqlalchemy import Connection
 
-from tradelens.core.deps import Viewer, get_conn, get_redis, get_viewer
+from tradelens.core.deps import Viewer, get_clock, get_conn, get_redis, get_viewer
 from tradelens.core.errors import not_found
 from tradelens.core.keys import scanner_key
 from tradelens.modules.scanner import repository
 from tradelens.modules.scanner.service import (
     STYLE_TF,
     ScannerQuery,
+    drop_overdue,
     official_rule,
     scanner_page,
     setup_detail,
@@ -62,6 +65,7 @@ def list_setups(
     viewer: Annotated[Viewer, Depends(get_viewer)],
     conn: Annotated[Connection, Depends(get_conn, scope="function")],
     redis: Annotated[Any, Depends(get_redis)],  # noqa: ANN401 - redis.Redis
+    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
 ) -> dict[str, Any]:
     """Ranked confirmed setups of the official settings, Redis first (DD 4.2).
 
@@ -81,11 +85,24 @@ def list_setups(
         as_of = repository.data_as_of(conn, rule.settings_hash)
     else:
         rows, as_of = cached
-    items, next_cursor = scanner_page(rows, q, viewer.limits)
+    items, next_cursor = scanner_page(drop_overdue(rows, clock()), q, viewer.limits)
     delayed = [i for i in repository.delayed_instruments(conn, viewer.limits.asset_classes)
                if not q.instruments or i in q.instruments]  # fmt: skip
     return {"items": items, "next_cursor": next_cursor, "data_as_of": as_of,
             "series_delayed": delayed}  # fmt: skip
+
+
+@router.get("/setups/ended")
+def ended_setups(
+    viewer: Annotated[Viewer, Depends(get_viewer)],
+    conn: Annotated[Connection, Depends(get_conn, scope="function")],
+    clock: Annotated[Callable[[], datetime], Depends(get_clock)],
+) -> dict[str, Any]:
+    """Setups that reached their target or aged out in the last 3 days (Day 9, issue 3)."""
+    rule = official_rule(conn)
+    items = repository.recently_ended(conn, rule.settings_hash, clock(),
+                                      viewer.limits.asset_classes)  # fmt: skip
+    return {"items": items}
 
 
 @router.get("/setups/{setup_id}")

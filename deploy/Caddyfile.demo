@@ -1,6 +1,7 @@
 # Client demo server (deploy/docker-compose.demo.yml): one HTTPS address for the whole app.
 # Caddy gets a free Let's Encrypt certificate for DEMO_HOST automatically (ports 80 and 443
 # must be open). DEMO_HOST can be a real domain, or <ip-with-dashes>.sslip.io for an IP only.
+# DEMO_ADMIN_HOST is the admin app (e.g. admin-<ip-with-dashes>.sslip.io).
 {
 	admin off
 	email {$ACME_EMAIL}
@@ -44,5 +45,32 @@
 	}
 	handle {
 		reverse_proxy web:3000
+	}
+}
+
+# Admin app: only /api/admin/* reaches the API; customer routes 404 here.
+{$DEMO_ADMIN_HOST} {
+	request_body {
+		max_size 2MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	encode zstd gzip
+	handle /api/admin/* {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy admin-web:3000
 	}
 }

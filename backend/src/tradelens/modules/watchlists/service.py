@@ -119,6 +119,17 @@ def _price(redis: Any, code: str) -> int | None:  # noqa: ANN401 - redis.Redis
     return None if raw is None else int(json.loads(raw)["mid"])
 
 
+def _official(
+    summary: dict[str, Any] | None, best: dict[str, Any] | None, zone_states: dict[str, str]
+) -> dict[str, Any]:
+    """Trend and zone status of one row with the official settings (Day 9)."""
+    zone = None if best is None else zone_states.get(str(best["id"]).strip())
+    return {"timeframe": CUSTOM_TIMEFRAME,
+            "trend": (summary or {}).get("trend", "neutral"),
+            "active_zones": (summary or {}).get("active_zones", 0),
+            "zone_state": zone}  # fmt: skip
+
+
 def detail(
     conn: Connection,
     redis: Any,  # noqa: ANN401 - redis.Redis
@@ -144,8 +155,11 @@ def detail(
     status = {r["instrument"]: r["status"] for r in series_status_rows(conn)
               if r["timeframe"] == STATUS_TIMEFRAME}  # fmt: skip
     best = best_setups(conn, codes)
+    official = official_rule(conn)
+    summary = repository.official_summary(conn, official.settings_hash, CUSTOM_TIMEFRAME, codes)
+    zone_states = repository.setup_zone_states(conn, [b["id"].strip() for b in best.values()])
     custom_left = int(limits["custom_watchlist_pairs_max"]) if profile is not None else 0
-    rule = official_rule(conn) if profile is not None else None
+    rule = official if profile is not None else None
     cfg = settings_for(conn, profile["settings"]) if profile is not None else None
     rows = []
     for code in codes:
@@ -164,6 +178,8 @@ def detail(
             "data_status": status.get(code, "ok"),
             "best_setup": best.get(code) if entitled else None,
             "custom_applied": custom is not None, "custom": custom,
+            "official": _official(summary.get(code), best.get(code), zone_states)
+            if entitled else None,
         })  # fmt: skip
     return {"id": wl["id"], "name": wl["name"], "items": rows,
             "profile": None if profile is None else {

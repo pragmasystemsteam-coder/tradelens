@@ -24,6 +24,8 @@ export type PublicPlans = {
   pro: { limits: Limits; trialDays: number | null; monthly: Prices; yearly: Prices };
   founder: { prices: Prices; cap: number | null } | null;
   currencies: string[];
+  /** Currencies with a Razorpay plan (test or live): the rest show "coming soon". */
+  payableCurrencies: string[];
 };
 
 type RawPlan = {
@@ -38,7 +40,11 @@ type RawPlan = {
   limits: Limits | string;
   prices?: Prices;
 };
-type RawDoc = { plans: RawPlan[]; limit_sets: Record<string, Limits> };
+type RawDoc = {
+  plans: RawPlan[];
+  limit_sets: Record<string, Limits>;
+  razorpay_plan_ids?: Record<string, Record<string, string>>;
+};
 
 function configDir(): string {
   return process.env.CONFIG_DIR ?? path.join(process.cwd(), "..", "config");
@@ -84,5 +90,14 @@ export function loadPublicPlans(): PublicPlans {
     },
     founder: founder?.prices ? { prices: founder.prices, cap: founder.founder_cap ?? null } : null,
     currencies: Object.keys(monthly.prices ?? {}),
+    payableCurrencies: [
+      ...new Set(
+        Object.values(doc.razorpay_plan_ids ?? {}).flatMap((ids) =>
+          Object.entries(ids)
+            .filter(([, id]) => Boolean(id))
+            .map(([key]) => key.split(":")[1]),
+        ),
+      ),
+    ].filter(Boolean),
   };
 }

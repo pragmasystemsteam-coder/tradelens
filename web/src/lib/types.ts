@@ -129,7 +129,7 @@ export interface ChartPayload {
   timeframe: ChartTimeframe;
   price_scale: number;
   settings: {
-    kind: string;
+    kind: "official" | "preset" | "custom";
     preset: string | null;
     rule_version: string;
     profile_version_id?: string | null;
@@ -201,6 +201,13 @@ export interface WatchlistItem {
       confirm_time: string;
     } | null;
     active_zones: number;
+  } | null;
+  /** Day 9: trend and zone status with the official settings (1H). */
+  official?: {
+    timeframe: string;
+    trend: "bull" | "bear" | "neutral";
+    active_zones: number;
+    zone_state: string | null;
   } | null;
 }
 
@@ -383,4 +390,18 @@ export interface ProfileDetail {
   name: string;
   created_at: string;
   versions: ProfileVersion[];
+}
+
+/** A setup that played out or aged out in the last 3 days (`GET /setups/ended`, Day 9). */
+export interface EndedSetup {
+  id: string;
+  instrument: string;
+  display_name: string;
+  asset_class: string;
+  timeframe: SetupTimeframe;
+  direction: Direction;
+  combined: number;
+  status: "target_reached" | "aged_out";
+  ended_at: string;
+  confirm_time: string;
 }

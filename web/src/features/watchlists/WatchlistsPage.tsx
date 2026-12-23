@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useMe } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { WarnIcon } from "@/components/ui/Icons";
 import { ProLock } from "@/components/ui/ProLock";
@@ -25,6 +26,14 @@ type Detail = {
 };
 
 const TREND: Record<string, string> = { bull: "▲ Up", bear: "▼ Down", neutral: "Ranging" };
+const ZONE_STATE: Record<string, string> = {
+  confirmed: "Fresh",
+  touched: "Touched",
+  mitigated_50: "50% mitigated",
+  filled: "Filled",
+  invalidated: "Invalidated",
+  expired: "Expired",
+};
 
 // Watchlists with last price, best setup and data status (FR-WATCH-01, FR-WATCH-02).
 export function WatchlistsPage() {
@@ -39,6 +48,10 @@ export function WatchlistsPage() {
   const [name, setName] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingList, setDeletingList] = useState(false);
 
   const loadLists = useCallback(async () => {
     const body = await api<{ items: Watchlist[]; limits: { max_watchlists: number | null } }>(
@@ -46,7 +59,9 @@ export function WatchlistsPage() {
     );
     setLists(body.items);
     setLimits(body.limits);
-    setSelected((cur) => cur ?? body.items[0]?.id ?? null);
+    setSelected((cur) =>
+      cur && body.items.some((w) => w.id === cur) ? cur : (body.items[0]?.id ?? null),
+    );
     setLoaded(true);
   }, []);
 
@@ -85,6 +100,11 @@ export function WatchlistsPage() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!name.trim()) {
+      setNameError("Enter a name for the watchlist.");
+      return;
+    }
+    setNameError(null);
     await guard(async () => {
       const made = await api<Watchlist>("/watchlists", { method: "POST", body: { name } });
       setName("");
@@ -109,6 +129,36 @@ export function WatchlistsPage() {
     });
   }
 
+  async function rename(e: FormEvent) {
+    e.preventDefault();
+    if (!selected || renaming === null) return;
+    if (!renaming.trim()) {
+      setNameError("Enter a name for the watchlist.");
+      return;
+    }
+    setNameError(null);
+    await guard(async () => {
+      await api(`/watchlists/${selected}`, { method: "PATCH", body: { name: renaming } });
+      setRenaming(null);
+      await loadLists();
+      await loadDetail();
+    });
+  }
+
+  async function removeList() {
+    if (!selected || deletingList) return;
+    setDeletingList(true);
+    await guard(async () => {
+      await api(`/watchlists/${selected}`, { method: "DELETE" });
+      setConfirmDelete(false);
+      setSelected(null);
+      setDetail(null);
+      await loadLists();
+    });
+    setDeletingList(false);
+    setConfirmDelete(false);
+  }
+
   const max = limits?.max_watchlists ?? null;
   const atLimit = max !== null && lists.length >= max;
 
@@ -123,26 +173,40 @@ export function WatchlistsPage() {
                 type="button"
                 className="watchlist-tab"
                 aria-current={w.id === selected ? "true" : undefined}
-                onClick={() => setSelected(w.id)}
+                onClick={() => {
+                  setSelected(w.id);
+                  setRenaming(null);
+                  setNameError(null);
+                  setConfirmDelete(false);
+                }}
               >
                 {w.name}
               </button>
             </li>
           ))}
         </ul>
-        <form className="inline-form" onSubmit={create}>
+        <form className="inline-form" onSubmit={create} noValidate>
           <input
             aria-label="New watchlist name"
             value={name}
             maxLength={60}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameError) setNameError(null);
+            }}
             placeholder="New watchlist"
-            required
+            aria-invalid={nameError && renaming === null ? "true" : undefined}
+            aria-describedby={nameError && renaming === null ? "watchlist-name-error" : undefined}
           />
           <button type="submit" className="button button--secondary">
             Create
           </button>
         </form>
+        {nameError && renaming === null && (
+          <p className="field-error" id="watchlist-name-error" role="alert">
+            {nameError}
+          </p>
+        )}
         {limits && (
           <span className="hint">
             {max === null
@@ -170,10 +234,63 @@ export function WatchlistsPage() {
             <span>Name one on the left, then add the pairs you trade.</span>
           </div>
         )}
-        {detail && (
+        {detail && detail.id === selected && (
           <>
             <div className="watchlist-main__head">
-              <h2>{detail.name}</h2>
+              {renaming === null ? (
+                <>
+                  <h2>{detail.name}</h2>
+                  <span className="watchlist-main__tools">
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => {
+                        setNameError(null);
+                        setRenaming(detail.name);
+                      }}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <form className="watchlist-rename" onSubmit={rename} noValidate>
+                  <input
+                    aria-label="Watchlist name"
+                    value={renaming}
+                    maxLength={60}
+                    autoFocus
+                    onChange={(e) => setRenaming(e.target.value)}
+                    aria-invalid={nameError ? "true" : undefined}
+                    aria-describedby={nameError ? "watchlist-rename-error" : undefined}
+                  />
+                  <button type="submit" className="button button--secondary">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => {
+                      setRenaming(null);
+                      setNameError(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  {nameError && (
+                    <p className="field-error" id="watchlist-rename-error" role="alert">
+                      {nameError}
+                    </p>
+                  )}
+                </form>
+              )}
               {detail.profile && (
                 <span className="badge badge--custom" data-testid="custom-settings-badge">
                   Custom settings: {detail.profile.name} v{detail.profile.version}
@@ -223,6 +340,8 @@ export function WatchlistsPage() {
                     <tr>
                       <th scope="col">Instrument</th>
                       <th scope="col">Last</th>
+                      <th scope="col">Trend (1H)</th>
+                      <th scope="col">Zone</th>
                       <th scope="col">Best setup</th>
                       {detail.profile && <th scope="col">Custom (1H)</th>}
                       <th scope="col">Data</th>
@@ -238,6 +357,28 @@ export function WatchlistsPage() {
                           <strong>{it.display_name}</strong>
                         </td>
                         <td>{formatPrice(it.last_price, it.price_scale)}</td>
+                        <td data-testid="trend-cell">
+                          {it.official ? (
+                            <span className={`wl-trend wl-trend--${it.official.trend}`}>
+                              {TREND[it.official.trend] ?? it.official.trend}
+                            </span>
+                          ) : (
+                            <span className="muted">Pro</span>
+                          )}
+                        </td>
+                        <td data-testid="zone-cell">
+                          {it.official ? (
+                            <span
+                              title={`${it.official.active_zones} active 1H ${it.official.active_zones === 1 ? "zone" : "zones"}`}
+                            >
+                              {it.official.zone_state
+                                ? (ZONE_STATE[it.official.zone_state] ?? it.official.zone_state)
+                                : `${it.official.active_zones} active`}
+                            </span>
+                          ) : (
+                            <span className="muted">Pro</span>
+                          )}
+                        </td>
                         <td>
                           {it.best_setup ? (
                             <Link
@@ -298,6 +439,18 @@ export function WatchlistsPage() {
             <Disclaimer />
           </>
         )}
+        <ConfirmDialog
+          open={confirmDelete}
+          title={`Delete "${detail?.name ?? "this watchlist"}"?`}
+          confirmLabel="Delete watchlist"
+          danger
+          busy={deletingList}
+          onConfirm={() => void removeList()}
+          onCancel={() => setConfirmDelete(false)}
+        >
+          Its instruments are removed from the list. Alerts and charts are not affected. This cannot
+          be undone.
+        </ConfirmDialog>
       </section>
     </div>
   );

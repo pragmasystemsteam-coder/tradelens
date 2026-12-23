@@ -208,17 +208,25 @@ def _card(row: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/customers")
-def get_customers(staff: AnyStaff, conn: Conn,
+def get_customers(staff: AnyStaff, conn: Conn, clock: Clock,
                   email: Annotated[str, Query(min_length=MIN_SEARCH, max_length=254)],
                   ) -> dict[str, Any]:  # fmt: skip
-    """Search by e-mail (3 characters or more)."""
-    return {"items": [_card(r) for r in search_users(conn, email.strip())]}
+    """Search by e-mail (3 characters or more), each with its current plan (Day 9)."""
+    now = clock()
+    items = []
+    for r in search_users(conn, email.strip()):
+        limits = entitlements(conn, str(r["id"]), now)
+        items.append({**_card(r), "plan": {"code": limits.plan_code, "name": limits.plan_name}})
+    return {"items": items}
+
+
+ACTIVITY_ROWS = 20
 
 
 @router.get("/customers/{customer_id}")
 def get_customer(customer_id: str, staff: AnyStaff, conn: Conn, cfg: Config,
                  clock: Clock) -> dict[str, Any]:  # fmt: skip
-    """Plan, trial, status, currency, payments and refund history."""
+    """Plan, trial, status, currency, payments, refund history and staff activity."""
     cid = _uuid(customer_id, "Customer")
     row = user_card(conn, cid)
     if row is None:
@@ -228,7 +236,10 @@ def get_customer(customer_id: str, staff: AnyStaff, conn: Conn, cfg: Config,
     return {"customer": _card(row), "plan": {"code": limits.plan_code, "name": limits.plan_name},
             "subscriptions": subscription_history(conn, cid),
             "payments": list_payments(conn, billing_rules(cfg), cid, now),
-            "refunds": my_refunds(conn, cid)}  # fmt: skip
+            "refunds": my_refunds(conn, cid),
+            # The audit log is Admin-only (FR-ADM-02): Support sees no activity here.
+            "activity": audit_page(conn, target=cid, limit=ACTIVITY_ROWS)["items"]
+            if staff.role == "admin" else None}  # fmt: skip
 
 
 class PlanChangeIn(BaseModel):

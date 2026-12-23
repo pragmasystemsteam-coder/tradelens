@@ -169,3 +169,30 @@ def test_watchlist_other_users_profile_404(db):
     wid = c.post("/api/v1/watchlists", json={"name": "X"}).json()["id"]
     r = c.get(f"/api/v1/watchlists/{wid}", params={"profile_version_id": made["id"]})
     assert r.status_code == 404
+
+
+def test_official_trend_and_zone_status_per_row(db, data):
+    """Issue 7 (GAP-02): each row shows trend and zone status with the official settings."""
+    from seed_api import official_hash
+    from sqlalchemy import text
+
+    with db.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO series_state (instrument, timeframe, settings_hash, rule_version, state,"
+            " trend_internal, trend_external, as_of) VALUES ('EUR_USD', '1h', :h, 'r1.0', '{}',"
+            " 'bear', 'bull', :t) ON CONFLICT (instrument, timeframe, settings_hash) DO UPDATE"
+            " SET trend_external = 'bull'"), {"h": official_hash(), "t": T0})  # fmt: skip
+    c, _ = client_for(db, "pro_monthly")
+    wid = c.post("/api/v1/watchlists", json={"name": "Trends"}).json()["id"]
+    c.put(f"/api/v1/watchlists/{wid}/items/EUR_USD")
+    row = c.get(f"/api/v1/watchlists/{wid}").json()["items"][0]
+    assert row["official"]["timeframe"] == "1h"
+    assert row["official"]["trend"] == "bull"
+    assert row["official"]["zone_state"] == "confirmed"  # the best setup's zone
+    assert row["official"]["active_zones"] >= 1
+
+
+def test_empty_name_is_a_validation_error(db):
+    c, _ = client_for(db)
+    r = c.post("/api/v1/watchlists", json={"name": "   "})
+    assert r.status_code in (400, 422) and r.json()["error"]["code"] == "validation_error"

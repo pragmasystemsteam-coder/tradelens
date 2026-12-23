@@ -333,3 +333,85 @@ def test_scores_every_engine_candidate(cfg, settings_obj):
         assert s.combined == combined(s.q, s.c, cfg)
         assert len(s.factors) == 10
         assert s.explanation.startswith(("Bullish", "Bearish"))
+
+
+# ------------------------------------------------------------ Day 9: ended setups (issue 3)
+
+
+def bar(close, h, low):
+    """A 1H candle closing at ``close`` with high ``h`` and low ``low``."""
+    from tradelens_engine.types import Candle
+
+    mid = (h + low) // 2
+    return Candle(close - timedelta(hours=1), close, mid, h, low, mid, mid, mid)
+
+
+def test_target_reached_before_zone_return_ends_the_setup(cfg):
+    s = score(cfg)  # bull: zone 108_000-108_050, opposing level 108_300
+    candles = [bar(T + timedelta(hours=1), 108_200, 108_100),
+               bar(T + timedelta(hours=2), 108_310, 108_150)]  # fmt: skip
+    s2 = reevaluate(s, [], [], T + timedelta(hours=2), cfg, candles=candles)
+    assert (s2.status, s2.status_time) == ("target_reached", T + timedelta(hours=2))
+    assert s2.revisions[-1].reason == "target_reached"
+    assert (s2.q, s2.c, s2.combined) == (s.q, s.c, s.combined)
+    assert reevaluate(s2, [], [], T + timedelta(hours=3), cfg, candles=candles) is None  # final
+
+
+def test_target_after_zone_return_keeps_the_setup(cfg):
+    s = score(cfg)
+    candles = [bar(T + timedelta(hours=1), 108_120, 108_040),  # back in the zone first
+               bar(T + timedelta(hours=2), 108_320, 108_150)]  # fmt: skip
+    assert reevaluate(s, [], [], T + timedelta(hours=2), cfg, candles=candles) is None
+
+
+def test_same_candle_touching_zone_and_target_keeps_the_setup(cfg):
+    s = score(cfg)
+    assert reevaluate(s, [], [], T + timedelta(hours=1), cfg,
+                      candles=[bar(T + timedelta(hours=1), 108_320, 108_030)]) is None  # fmt: skip
+
+
+def test_bearish_target(cfg):
+    s = score(cfg, direction="bear", zone_low=108_300, zone_high=108_350, invalidation=108_400,
+              opposing_level=108_000)  # fmt: skip
+    s2 = reevaluate(s, [], [], T + timedelta(hours=1), cfg,
+                    candles=[bar(T + timedelta(hours=1), 108_250, 107_990)])  # fmt: skip
+    assert s2.status == "target_reached"
+
+
+def test_no_look_ahead_for_the_target(cfg):
+    s = score(cfg)
+    later = [bar(T + timedelta(hours=3), 108_400, 108_200)]
+    assert reevaluate(s, [], [], T + timedelta(hours=2), cfg, candles=later) is None
+    before = [bar(T, 108_400, 108_200)]  # the break candle itself does not count
+    assert reevaluate(s, [], [], T + timedelta(hours=2), cfg, candles=before) is None
+
+
+@pytest.mark.parametrize(("tf", "profile", "hours"), [("15m", "scalping", 12),
+                                                       ("1h", "intraday", 48),
+                                                       ("4h", "swing", 168)])  # fmt: skip
+def test_age_limit_per_timeframe(cfg, tf, profile, hours):
+    s = score(cfg, timeframe=tf, profile=profile)
+    limit = T + timedelta(hours=hours)
+    assert reevaluate(s, [], [], limit - timedelta(minutes=15), cfg) is None
+    s2 = reevaluate(s, [], [], limit + timedelta(hours=5), cfg)
+    assert (s2.status, s2.status_time, s2.revisions[-1].reason) == ("aged_out", limit, "aged_out")
+
+
+def test_earliest_end_wins(cfg):
+    s = score(cfg)
+    hit = T + timedelta(hours=2)
+    candles = [bar(hit, 108_310, 108_150)]
+    late_invalid = [(OB, "invalidated", hit + timedelta(hours=1))]
+    s2 = reevaluate(s, late_invalid, [], hit + timedelta(hours=1), cfg, candles=candles)
+    assert [r.reason for r in s2.revisions] == ["created", "target_reached"]
+    early_invalid = [(OB, "invalidated", hit - timedelta(hours=1))]
+    s3 = reevaluate(s, early_invalid, [], hit, cfg, candles=candles)
+    assert s3.status == "invalidated"
+
+
+def test_age_end_never_dated_before_an_earlier_revision(cfg):
+    """Review fix: a late batch must not write an end older than the last revision."""
+    s = dataclasses.replace(score(cfg), ltf_confirmed_at=T + timedelta(hours=50))
+    s2 = reevaluate(s, [], [], T + timedelta(hours=60), cfg)
+    assert s2.status == "aged_out"
+    assert s2.status_time == T + timedelta(hours=50)

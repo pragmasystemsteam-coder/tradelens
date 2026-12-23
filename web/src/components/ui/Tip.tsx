@@ -9,7 +9,7 @@ export function Tip({ anchor, label }: { anchor: MethodologyAnchor; label: strin
       className="tip"
       href={methodologyHref(anchor)}
       title={label}
-      aria-label={`How ${label} works`}
+      aria-label={`More about ${label}`}
       data-anchor={anchor}
     >
       ?

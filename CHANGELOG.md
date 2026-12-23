@@ -5,6 +5,38 @@ versions follow the increments (0.1 = Increment 1, 0.2 = Increment 2, 1.0 = Rele
 
 ## [Unreleased]
 
+### Fixed (Day 9, 23 Dec 2026; client demo test reports of 13-14 Dec)
+- Live stream 429 on switching instrument, profile or layout: each browser tab sends a stream ID (`stream=`, a UUID
+  in sessionStorage) and a reconnect from the same tab replaces its own slot (the old stream is told to stop and is
+  checked again after it subscribes and at each ping); topic changes are debounced 300 ms; chart loads wait 200 ms
+  while switching. The per-user cap of 6 still holds for different tabs.
+- Free could pick Gold, Silver, WTI and Brent in the chart: Pro instruments are disabled there, and a Pro chart
+  address shows the upgrade card without any chart, analysis or stream request. Locked Metals and Energy chips
+  explain they are on Pro.
+- Free setup detail repeated the Pro-only higher-timeframe numbers in its explanation: stripped by the server.
+- Manual sign-out went to `/login?ended=1` ("signed in on another device"): it now closes the stream first and goes
+  to `/login`; `ended=1` stays for a real eviction.
+- The chart Setup tab kept the previous instrument's setup; the Methodology page said lower-timeframe confirmation
+  is worth 30 (r1.0: 20, plus 10 for no opposing higher-timeframe zone); `no_conflict` showed as a raw code.
+- Landing page at 375-390 px had no way to reach Features, How it works, Pricing, Methodology, Theme or Start free.
+- Low: landing USD prices say "coming soon"; delete-all-drawings confirmation stays in the window and closes on a
+  layout change; plain overlay labels with less overlap; "last" instead of "live" on a stale price; accessible names
+  for pattern chips and setup rows; per-page titles; "More about ..." tooltips; "Free" no longer shown twice;
+  "1 linked alert"; "Custom settings" badge only for user profiles (presets get a preset badge); market-closed
+  banner on the scanner; dialogs for deleting alert rules, profiles and watchlists; cooldown on every alert row;
+  admin timestamps without microseconds and the rules preset table no longer overflows.
+
+### Added (Day 9)
+- Ended setups: a setup ends when price reaches its opposing level before coming back to the zone
+  (`target_reached`) or when it is older than 12 h (15m), 2 days (1H) or 7 days (4H) (`aged_out`). Engine
+  `reevaluate(candles=...)`, deterministic and without look-ahead; migration 0006 (statuses, revision reasons,
+  `setups_ended` index); the ranked list also hides overdue rows until the next close ends them.
+  `GET /api/v1/setups/ended` and a "Recently ended" section on the scanner (3 days, with the reason).
+- Watchlists: rename, delete (with confirmation), a message for an empty name, and 1H trend and zone status for the
+  official settings (`official` in `GET /watchlists/{id}`).
+- Subscription page: "Plan set by the TradeLens team · ends {date}" (or "no end date") for manual plans.
+- Admin: plan column in the customer search, Activity section on the customer page (Admins), score weights as a table.
+
 ### Added (Day 8, 9 Dec 2026; tasks 3.5b, 3.7)
 - Alerts (`/api/v1/alerts`): six templates, pause/resume/delete, Free 3 / Pro 20 active rules, stop while data is
   delayed, cooldown, one delivery per event per rule, in-app and e-mail (outbox) delivery, 90-day history kept after a

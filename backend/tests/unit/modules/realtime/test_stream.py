@@ -15,6 +15,7 @@ from tradelens.modules.realtime.service import (
     acquire_stream,
     event_stream,
     keep_stream,
+    owns_slot,
     parse_topics,
     release_stream,
 )
@@ -253,3 +254,126 @@ def test_heartbeat_refreshes_the_stream_slot():
 
     assert run(go()) == ": ping\n\n"
     assert pings == [1025.0]
+
+
+# ---------------------------------------------------------------- Day 9: one slot per browser tab
+TAB_A = "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b"
+TAB_B = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"
+
+
+def test_twenty_reconnects_from_one_tab_never_429():
+    """Report issue 2: switching instrument 20 times reopens the tab's stream 20 times."""
+
+    async def go():
+        aredis = AsyncFakeRedis(FakeRedis())
+        for _ in range(20):  # the old streams have not noticed the close yet
+            await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)
+        assert await aredis.zcard("sse:slots:u1") == 1
+
+    run(go())
+
+
+def test_cap_still_holds_for_different_tabs():
+    async def go():
+        aredis = AsyncFakeRedis(FakeRedis())
+        for i in range(6):
+            await acquire_stream(aredis, "u1", 6, stream_id=f"{i}" + TAB_A[1:])
+        with pytest.raises(ApiError) as err:
+            await acquire_stream(aredis, "u1", 6, stream_id=TAB_B)
+        assert err.value.status == 429
+
+    run(go())
+
+
+def test_old_stream_release_keeps_the_new_owner_slot():
+    async def go():
+        aredis = AsyncFakeRedis(FakeRedis())
+        old = await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)
+        new = await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)
+        await release_stream(aredis, "u1", old)  # the old stream finally noticed its close
+        assert await aredis.zcard("sse:slots:u1") == 1
+        await release_stream(aredis, "u1", new)
+        assert await aredis.zcard("sse:slots:u1") == 0
+
+    run(go())
+
+
+def test_reconnect_tells_the_old_stream_to_stop():
+    redis, clock = FakeRedis(), Clock()
+
+    async def go():
+        aredis = AsyncFakeRedis(redis)
+        old = await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)
+        sp = StreamSpec(user_id="u1", session_id="s1", channels=("user:u1",), instruments=set(),
+                        poll_s=0.005, slot=old)  # fmt: skip
+        gen = event_stream(redis.pubsub(), sp, monotonic=clock)
+        await gen.__anext__()
+        other = asyncio.ensure_future(acquire_stream(aredis, "u1", 6, stream_id=TAB_A))
+        frames = [f async for f in gen]  # ends by itself, with nothing sent to the browser
+        await other
+        return frames
+
+    assert asyncio.run(asyncio.wait_for(go(), 2)) == []
+
+
+def test_stream_id_must_be_a_uuid():
+    async def go():
+        aredis = AsyncFakeRedis(FakeRedis())
+        with pytest.raises(ApiError) as err:
+            await acquire_stream(aredis, "u1", 6, stream_id="../../sse:slots:u2")
+        assert err.value.code == "validation_error"
+
+    run(go())
+
+
+def test_disconnect_noticed_within_a_second():
+    """Report issue 2 (c): a closed stream frees its slot at the next poll, not the next ping."""
+    redis, clock = FakeRedis(), Clock()
+    gone = {"v": False}
+
+    async def disconnected():
+        return gone["v"]
+
+    async def go():
+        sp = spec()
+        assert sp.poll_s <= 1.0 and StreamSpec("u", "s", (), set()).poll_s <= 1.0
+        gen = event_stream(redis.pubsub(), sp, monotonic=clock, disconnected=disconnected)
+        await gen.__anext__()
+        gone["v"] = True
+        return [f async for f in gen]
+
+    assert asyncio.run(asyncio.wait_for(go(), 1.5)) == []
+
+
+def test_stream_replaced_before_it_subscribed_still_ends():
+    """Review fix: the replaced event can be missed; ownership is checked after subscribing."""
+    redis = FakeRedis()
+
+    async def go():
+        aredis = AsyncFakeRedis(redis)
+        old = await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)
+        await acquire_stream(aredis, "u1", 6, stream_id=TAB_A)  # before old subscribed
+        sp = StreamSpec(user_id="u1", session_id="s1", channels=("user:u1",), instruments=set(),
+                        poll_s=0.005, slot=old)  # fmt: skip
+        gen = event_stream(redis.pubsub(), sp, monotonic=Clock(),
+                           owns=lambda: owns_slot(aredis, "u1", old))  # fmt: skip
+        return [f async for f in gen]
+
+    assert asyncio.run(asyncio.wait_for(go(), 2)) == []
+
+
+def test_replaced_stream_ends_at_its_next_ping():
+    redis, clock = FakeRedis(), Clock()
+    owner = {"v": True}
+
+    async def owns():
+        return owner["v"]
+
+    async def go():
+        gen = event_stream(redis.pubsub(), spec(), monotonic=clock, owns=owns)
+        assert (await gen.__anext__()).startswith("retry")
+        owner["v"] = False
+        clock.t += 25
+        return [f async for f in gen]
+
+    assert asyncio.run(asyncio.wait_for(go(), 2)) == []

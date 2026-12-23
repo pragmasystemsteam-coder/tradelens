@@ -11,6 +11,7 @@ import { openStream } from "@/lib/sse";
 import { formatTime } from "@/lib/time";
 import type {
   AnalysisPayload,
+  EndedSetup,
   Instrument,
   PatternFilter,
   SetupRow,
@@ -20,6 +21,8 @@ import type {
 
 import { AnalysisPanel, type FocusItem } from "./AnalysisPanel";
 import { Filters, type ScannerFilters } from "./Filters";
+import { MarketClosed } from "./MarketClosed";
+import { RecentlyEnded } from "./RecentlyEnded";
 import { ScannerList } from "./ScannerList";
 
 const STYLE_TF: Record<string, SetupTimeframe> = { scalping: "15m", intraday: "1h", swing: "4h" };
@@ -63,6 +66,7 @@ export function ScannerPage({ onOpen, onPatternsChange, onFocus, initialPatterns
   const [instruments, setInstruments] = useState<Instrument[]>([]);
   const [live, setLive] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const [ended, setEnded] = useState<EndedSetup[]>([]);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
@@ -103,6 +107,23 @@ export function ScannerPage({ onOpen, onPatternsChange, onFocus, initialPatterns
   useEffect(() => {
     void api<{ items: Instrument[] }>("/instruments").then((r) => setInstruments(r.items));
   }, []);
+
+  // Refreshed with the list (a scanner.updated reloads the page of setups).
+  useEffect(() => {
+    if (onOpen) return; // the side scanner in the chart workspace stays compact
+    let live = true;
+    api<{ items: EndedSetup[] }>("/setups/ended")
+      .then((r) => live && setEnded(r.items))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [page, onOpen]);
+  const endedShown = useMemo(
+    () =>
+      ended.filter((e) => e.timeframe === filters.timeframe && e.direction === filters.direction),
+    [ended, filters.timeframe, filters.direction],
+  );
 
   // On the chart page the open setup is in the address; highlight its row.
   useEffect(() => {
@@ -191,6 +212,7 @@ export function ScannerPage({ onOpen, onPatternsChange, onFocus, initialPatterns
           Data as of {asOf}
         </p>
       </div>
+      <MarketClosed />
       {!live && (
         <div className="banner banner--warn" data-testid="reconnecting" role="status">
           <WarnIcon />
@@ -245,6 +267,7 @@ export function ScannerPage({ onOpen, onPatternsChange, onFocus, initialPatterns
           </div>
         )
       )}
+      <RecentlyEnded rows={endedShown} timeZone={me.user.timezone} />
     </div>
   );
 }

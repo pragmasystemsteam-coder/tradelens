@@ -30,6 +30,7 @@ from tradelens_engine.scoring import (
 )
 from tradelens_engine.setups import SetupCandidate
 from tradelens_engine.timefmt import iso, parse_iso
+from tradelens_engine.types import Candle
 
 Transition = tuple[str, str, datetime]
 
@@ -97,7 +98,12 @@ class SetupScorer:
                                counter_trend=self.counter_trend)  # fmt: skip
 
     def score(
-        self, instrument: str, result: BatchResult, open_setups: Sequence[Setup]
+        self,
+        instrument: str,
+        result: BatchResult,
+        open_setups: Sequence[Setup],
+        *,
+        candles: Mapping[str, Sequence[Candle]] | None = None,
     ) -> SetupChanges:
         """Score and re-evaluate.
 
@@ -105,6 +111,8 @@ class SetupScorer:
             instrument: The instrument of the batch.
             result: The stepped batch.
             open_setups: Confirmed setups of the instrument as last saved (revisions empty).
+            candles: Timeframe to the stored candles since the oldest open setup's break,
+                closed by the batch close (Day 9: a setup that reached its target has ended).
 
         Returns:
             Created setups (all their revisions) and revised setups (only the new revisions).
@@ -118,15 +126,18 @@ class SetupScorer:
                     if s is not None:
                         created.setdefault(s.id, s)
         revised: list[Setup] = []
+        bars = candles or {}
         if as_of is not None:
             for sid, s in list(created.items()):
-                r = reevaluate(s, transitions, events, as_of, self.weights)
+                r = reevaluate(s, transitions, events, as_of, self.weights,
+                               candles=bars.get(s.candidate.timeframe, ()))  # fmt: skip
                 if r is not None:
                     created[sid] = r
             for s in open_setups:
                 if s.id in created:
                     continue
-                r = reevaluate(s, transitions, events, as_of, self.weights)
+                r = reevaluate(s, transitions, events, as_of, self.weights,
+                               candles=bars.get(s.candidate.timeframe, ()))  # fmt: skip
                 if r is not None:
                     revised.append(replace(r, revisions=r.revisions[len(s.revisions) :]))
         return SetupChanges(tuple(created.values()), tuple(revised))

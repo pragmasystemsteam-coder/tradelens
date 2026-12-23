@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 import type { Tool } from "./Chart";
 import { ToolIcons } from "./icons";
@@ -28,6 +30,8 @@ type Props = {
   onToggleLock: () => void;
   onToggleHidden: () => void;
   variant: "rail" | "sheet";
+  /** Changes with the layout or active chart: an open confirmation then closes. */
+  resetKey?: string;
 };
 
 // Drawing tools for the active chart: a rail on tablet and desktop, a grid in the phone sheet.
@@ -35,6 +39,8 @@ export function ToolRail(props: Props) {
   const { tool, state, variant } = props;
   const [confirm, setConfirm] = useState(false);
   const count = state?.count ?? 0;
+  const { resetKey } = props;
+  useEffect(() => setConfirm(false), [resetKey]);
   return (
     <div
       className={variant === "rail" ? "tool-rail" : "tool-sheet"}
@@ -126,34 +132,19 @@ export function ToolRail(props: Props) {
           {ToolIcons.trash}
           {variant === "sheet" && <span>Delete all</span>}
         </button>
-        {confirm && (
-          <div className="tool-confirm" role="alertdialog" aria-label="Delete all drawings">
-            <p>
-              Delete {count} {count === 1 ? "drawing" : "drawings"} on {state?.label}? You can undo
-              this.
-            </p>
-            <div className="tool-confirm__actions">
-              <button
-                type="button"
-                className="button button--secondary"
-                onClick={() => setConfirm(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="button"
-                autoFocus
-                onClick={() => {
-                  props.onDeleteAll();
-                  setConfirm(false);
-                }}
-              >
-                Delete all
-              </button>
-            </div>
-          </div>
-        )}
+        <ConfirmDialog
+          open={confirm && count > 0}
+          title="Delete all drawings?"
+          confirmLabel="Delete all"
+          danger
+          onConfirm={() => {
+            props.onDeleteAll();
+            setConfirm(false);
+          }}
+          onCancel={() => setConfirm(false)}
+        >
+          {count} {count === 1 ? "drawing" : "drawings"} on {state?.label}. You can undo this.
+        </ConfirmDialog>
       </div>
       {variant === "sheet" && (
         <p className="hint tool-sheet__hint">

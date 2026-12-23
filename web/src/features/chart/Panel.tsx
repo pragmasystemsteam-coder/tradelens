@@ -32,7 +32,7 @@ import {
   undo,
 } from "./drawings/model";
 import { drawingKey, localDrawingStore } from "./drawings/store";
-import { dayChange, formatCountdown, isMarketClosed, nextCloseMs, nextOpenMs } from "./market";
+import { dayChange, formatCountdown, isMarketClosed, nextCloseMs, nextOpenMs } from "@/lib/market";
 import type { CandidateMark, Layers, OverlayFilter } from "./Overlays";
 import { TrendStrip } from "./TrendStrip";
 
@@ -83,6 +83,8 @@ type Props = {
   handleRef: (h: PanelHandle | null) => void;
   /** CR-006: patterns chosen in the scanner; the chart shows only those. */
   patternFilter?: PatternFilter | null;
+  /** False until /instruments answered: until then nothing is requested (a Pro URL on Free). */
+  instrumentsReady?: boolean;
   /** CR-006: scroll to an item picked in the analysis list. */
   focus?: { time: string; zoneId?: string; nonce: number } | null;
 };
@@ -154,6 +156,13 @@ export function Panel(props: Props) {
   const tick = useTick(mid);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
   const seq = useRef(0);
+  const setupSeq = useRef(0);
+  // Issue 2 (BUG-04): an instrument the plan does not include (a Pro URL opened on Free) shows
+  // the upgrade card straight away, with no chart, analysis or stream requests.
+  const gated = instruments.some((i) => i.code === instrument && !i.available);
+  const waiting = props.instrumentsReady === false;
+  const hold = gated || waiting;
+  const loadedOnce = useRef(false);
 
   // ---------------------------------------------------------------- drawings
   const key = drawingKey(me.user.id, instrument, timeframe);
@@ -254,30 +263,45 @@ export function Panel(props: Props) {
   }, [instrument, timeframe, preset, setupId]);
 
   const loadSetup = useCallback(async () => {
+    const mine = ++setupSeq.current; // a late answer for an earlier setup is dropped
     if (!setupId) return setSetup(null);
     try {
-      setSetup(await api<SetupDetail>(`/setups/${setupId}`));
+      const body = await api<SetupDetail>(`/setups/${setupId}`);
+      if (mine === setupSeq.current) setSetup(body);
     } catch {
-      setSetup(null);
+      if (mine === setupSeq.current) setSetup(null);
     }
   }, [setupId]);
 
+  // Switching instrument or timeframe quickly (arrow keys in the select) loads only where it
+  // stops: after the first load, a change waits 200 ms (stays under the per-user API limit).
   useEffect(() => {
     setPayload(null);
-    void loadChart();
-  }, [loadChart]);
+    if (hold) {
+      seq.current += 1;
+      return;
+    }
+    const wait = loadedOnce.current ? 200 : 0;
+    loadedOnce.current = true;
+    const timer = setTimeout(() => void loadChart(), wait);
+    return () => clearTimeout(timer);
+  }, [loadChart, hold]);
 
   useEffect(() => {
+    if (hold) return;
     void loadSetup();
-  }, [loadSetup]);
+  }, [loadSetup, hold]);
 
   const { onSetup } = props;
+  // Issue 10: the Setup tab only shows a setup of this chart's instrument.
+  const ownSetup = setup && setup.instrument === instrument ? setup : null;
   useEffect(() => {
-    if (active) onSetup(setup);
-  }, [active, setup, onSetup]);
+    if (active) onSetup(ownSetup);
+  }, [active, ownSetup, onSetup]);
 
+  const showLocked = locked || gated;
   useEffect(() => {
-    if (locked) return;
+    if (showLocked || waiting) return;
     return openStream([`chart:${instrument}`, `price:${instrument}`], {
       onEvent: (event, data) => {
         if (event === "chart.updated" && data.timeframe === timeframe) void loadChart();
@@ -297,7 +321,7 @@ export function Panel(props: Props) {
         reportLive(connected);
       },
     });
-  }, [instrument, timeframe, locked, loadChart, loadSetup, reportLive]);
+  }, [instrument, timeframe, showLocked, waiting, loadChart, loadSetup, reportLive]);
 
   const highlight = useMemo(() => {
     if (!payload || !setup || setup.timeframe !== timeframe || setup.instrument !== instrument)
@@ -327,7 +351,7 @@ export function Panel(props: Props) {
     : null;
   // CR-006: candidates and the "All" filter come from the instrument analysis.
   useEffect(() => {
-    if (locked) return setAnalysis(null);
+    if (showLocked || waiting || !payload) return setAnalysis(null);
     let live = true;
     api<AnalysisPayload>(`/analysis/${instrument}/${timeframe}`)
       .then((a) => live && setAnalysis(a))
@@ -335,7 +359,7 @@ export function Panel(props: Props) {
     return () => {
       live = false;
     };
-  }, [instrument, timeframe, locked, payload]);
+  }, [instrument, timeframe, showLocked, waiting, payload]);
 
   const candidateMarks = useMemo<CandidateMark[]>(
     () =>
@@ -404,7 +428,7 @@ export function Panel(props: Props) {
           >
             {instruments.length === 0 && <option value={instrument}>{name}</option>}
             {instruments.map((i) => (
-              <option key={i.code} value={i.code}>
+              <option key={i.code} value={i.code} disabled={!i.available && i.code !== instrument}>
                 {i.display_name}
                 {i.available ? "" : " (Pro)"}
               </option>
@@ -451,14 +475,14 @@ export function Panel(props: Props) {
             Data delayed <Tip anchor="data-delayed" label="data delays" />
           </span>
         )}
-        {payload && payload.settings.kind !== "official" && (
+        {payload && payload.settings.kind === "custom" && (
           <span className="badge badge--custom" data-testid="custom-settings-badge">
-            Custom settings
-            {payload.settings.profile_name
-              ? `: ${payload.settings.profile_name} v${payload.settings.profile_version}`
-              : payload.settings.preset
-                ? `: ${payload.settings.preset} preset`
-                : ""}
+            Custom settings: {payload.settings.profile_name} v{payload.settings.profile_version}
+          </span>
+        )}
+        {payload && payload.settings.kind === "preset" && (
+          <span className="badge" data-testid="preset-badge" title="An official TradeLens preset">
+            {payload.settings.preset} preset
           </span>
         )}
         {style === "heikin" && (
@@ -468,7 +492,7 @@ export function Panel(props: Props) {
         )}
       </header>
 
-      {locked ? (
+      {showLocked ? (
         <div className="chart-area">
           <div className="chart-locked" data-testid="chart-locked">
             <span style={{ color: "var(--pro)" }}>

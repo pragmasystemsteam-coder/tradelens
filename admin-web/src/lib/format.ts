@@ -1,11 +1,11 @@
 // Admin times are shown in UTC (Detailed Design 5.3); money is minor units plus currency.
 
+/** "2026-12-09 21:26" from any ISO time (with or without seconds, fractions or offset). */
 export function utc(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return iso
-    .replace("T", " ")
-    .replace(/:\d\dZ$/, "")
-    .replace(/Z$/, "");
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 }
 
 export function money(minor: number | null | undefined, currency: string | null | undefined) {

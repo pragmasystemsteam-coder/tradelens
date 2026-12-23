@@ -5,6 +5,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/Shell";
 import { api, explain } from "@/lib/api";
 import { utc } from "@/lib/format";
+import { weightRows } from "@/lib/weights";
 
 type Value = string | number | null;
 type Activation = {
@@ -249,7 +250,7 @@ export default function RulesPage() {
               <code className="muted">hash {detail.settings_hash.slice(0, 12)}…</code>
             </div>
             <div className="table-wrap">
-              <table data-testid="rule-presets">
+              <table data-testid="rule-presets" className="table--compact">
                 <thead>
                   <tr>
                     <th scope="col">Preset</th>
@@ -274,7 +275,26 @@ export default function RulesPage() {
             </div>
             <details>
               <summary>Score weights</summary>
-              <pre className="quote">{JSON.stringify(detail.weights, null, 2)}</pre>
+              <div className="table-wrap">
+                <table data-testid="rule-weights" className="table--compact">
+                  <thead>
+                    <tr>
+                      <th scope="col">Part</th>
+                      <th scope="col">Weight</th>
+                      <th scope="col">Points</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {weightRows(detail.weights).map((r) => (
+                      <tr key={`${r.group}:${r.label}`}>
+                        <td className="muted">{r.group}</td>
+                        <td>{r.label}</td>
+                        <td>{r.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </details>
             {detail.activations.length > 0 && (
               <div className="table-wrap">

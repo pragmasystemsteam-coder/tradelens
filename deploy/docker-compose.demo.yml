@@ -6,14 +6,17 @@
 # Differences from production: one HTTPS address (DEMO_HOST) with a free Let's Encrypt
 # certificate instead of Cloudflare and three hosts; APP_ENV=staging; a one-time "setup" step
 # that migrates, seeds and creates the demo users free@demo.test and pro@demo.test (password
-# DEV_DEMO_PASSWORD); the admin app stays off until Increment 3. Search engines are asked not to
-# index the demo. Real customers and live payments never run on this file.
+# DEV_DEMO_PASSWORD); the admin app at its own address DEMO_ADMIN_HOST (staff password + TOTP;
+# Cloudflare Access is production-only). Search engines are asked not to index the demo. Real customers and live payments never run on this file.
 
 x-demo-backend: &demo-backend
   APP_ENV: staging
   APP_URL: https://${DEMO_HOST}
   SITE_HOST: ${DEMO_HOST}
   APP_HOST: ${DEMO_HOST}
+  ADMIN_HOST: ${DEMO_ADMIN_HOST}
+  ADMIN_URL: https://${DEMO_ADMIN_HOST}
+  CF_ACCESS_ENABLED: "false"
 
 services:
   setup:
@@ -45,6 +48,7 @@ services:
   proxy:
     environment:
       DEMO_HOST: ${DEMO_HOST:?set DEMO_HOST in deploy/.env}
+      DEMO_ADMIN_HOST: ${DEMO_ADMIN_HOST:?set DEMO_ADMIN_HOST in deploy/.env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
     volumes: !override
       - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro
@@ -52,10 +56,12 @@ services:
       - caddy_config:/config
     depends_on: !override
       web: {condition: service_healthy}
+      admin-web: {condition: service_healthy}
       api: {condition: service_healthy}
 
   admin-web:
-    profiles: ["admin"]  # the admin app arrives in Increment 3
+    environment:
+      ADMIN_URL: https://${DEMO_ADMIN_HOST}
 
   web:
     environment:

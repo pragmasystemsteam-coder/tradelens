@@ -68,10 +68,12 @@ export function ProfilePage() {
         <p className="muted">
           Signed in as <strong>{me.user.email}</strong> · Plan: {me.plan.name}
         </p>
-        <label>
+        <label htmlFor="profile-name">
           Name
           <input
+            id="profile-name"
             name="name"
+            autoComplete="name"
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}

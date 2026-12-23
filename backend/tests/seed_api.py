@@ -46,7 +46,7 @@ def hexid():
 def insert_setup(conn, instrument="EUR_USD", timeframe="1h", direction="bull", combined=70,
                  patterns=("bos", "displacement", "ob"), sessions=("london",), status="confirmed",
                  confirm_time=None, q=None, c=None, sid=None, counter_trend=False,
-                 fvg=None):  # fmt: skip
+                 fvg=None, status_time=None):  # fmt: skip
     """Insert a setup with its break event, OB zone and revision 1; returns its ID."""
     h, sid = official_hash(), sid or hexid()
     t = confirm_time or T0
@@ -73,12 +73,12 @@ def insert_setup(conn, instrument="EUR_USD", timeframe="1h", direction="bull", c
         " confirm_time)"
         " VALUES (:id, :i, :a, :tf, :p, :h, 'r1.0', 's1.0', :d, :ev, 'bos', :pat, :ses, 0, :q,"
         " :c, :comb, :ct, CAST(:f AS jsonb), 'Bullish break with displacement.', :z, :fvg,"
-        " 108000, 108300, :st, :t, :o, :t)"),
+        " 108000, 108300, :st, :stt, :o, :t)"),
         {"id": sid, "i": instrument, "a": ASSET[instrument], "tf": timeframe,
          "p": PROFILE[timeframe], "h": h, "d": direction, "ev": ev, "pat": list(patterns),
          "ses": list(sessions), "q": q, "c": c, "comb": combined, "ct": counter_trend,
          "f": json.dumps(FACTORS), "z": zone, "fvg": fvg, "st": status, "o": t - timedelta(hours=3),
-         "t": t})  # fmt: skip
+         "t": t, "stt": status_time or t})  # fmt: skip
     conn.execute(text(
         "INSERT INTO setup_revisions (setup_id, rev, q, c, combined, status, factors, reason,"
         " effective_time) VALUES (:id, 1, :q, :c, :comb, 'confirmed', CAST(:f AS jsonb),"

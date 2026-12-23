@@ -1,5 +1,7 @@
 # Client demo on an Oracle Always Free server
 
+On AWS instead: see `docs/DEPLOY_AWS.md` (steps 1-4 differ, then come back here for 5-8).
+
 The whole TradeLens app (web, API, worker, PostgreSQL, Redis, HTTPS proxy) runs on one free
 Oracle Cloud ARM server with `deploy/docker-compose.demo.yml`. The client opens one HTTPS address.
 Account sign-ups, card checks and installers are done by you; nothing here needs a password in chat.
