@@ -4658,3 +4658,15 @@ body:not(:has(.app-main)) .footer {
   white-space: normal;
   justify-self: start;
 }
+
+/* Watchlist name with Rename and Delete beside it, on one baseline. */
+.watchlist-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+
+.watchlist-title h2 {
+  margin: 0;
+}

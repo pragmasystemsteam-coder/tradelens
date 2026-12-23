@@ -238,7 +238,7 @@ export function WatchlistsPage() {
           <>
             <div className="watchlist-main__head">
               {renaming === null ? (
-                <>
+                <div className="watchlist-title">
                   <h2>{detail.name}</h2>
                   <span className="watchlist-main__tools">
                     <button
@@ -259,7 +259,7 @@ export function WatchlistsPage() {
                       Delete
                     </button>
                   </span>
-                </>
+                </div>
               ) : (
                 <form className="watchlist-rename" onSubmit={rename} noValidate>
                   <input
