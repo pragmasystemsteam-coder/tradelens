@@ -68,7 +68,7 @@ def state(last):
     return replace(SeriesState(), last_open_time=last - timedelta(hours=1), last_close_time=last)
 
 
-def make_batch(*, first=True, transitions=(), events=(), last=T, open_setups=()):
+def make_batch(*, first=True, transitions=(), events=(), last=T, open_setups=(), candles=None):
     """A 1H close batch scored by the real scorer.
 
     Args:
@@ -77,6 +77,7 @@ def make_batch(*, first=True, transitions=(), events=(), last=T, open_setups=())
         events: Extra events (e.g. a confirmation BOS).
         last: Close time of the batch.
         open_setups: Setups already stored (for re-evaluation).
+        candles: Timeframe to engine candles after the break (target check).
     """
     out = StepOutput(
         events=((event(BREAK, "1h", T),) if first else ()) + tuple(events),
@@ -86,5 +87,5 @@ def make_batch(*, first=True, transitions=(), events=(), last=T, open_setups=())
     )  # fmt: skip
     result = BatchResult(states={"1h": state(last)}, outputs={"1h": (out,)},
                          steps=(("1h", last),))  # fmt: skip
-    changes = scorer().score("EUR_USD", result, list(open_setups))
+    changes = scorer().score("EUR_USD", result, list(open_setups), candles=candles or {})
     return CloseBatch("EUR_USD", H, "r1.0", result, changes, "forex")

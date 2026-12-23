@@ -50,7 +50,10 @@ type Detail = {
   subscriptions: Sub[];
   payments: Payment[];
   refunds: Refund[];
+  /** Staff actions on this customer from the audit log; null for Support (Admin only). */
+  activity: Activity[] | null;
 };
+type Activity = { id: number; actor: string; action: string; reason: string | null; at: string };
 type Plan = { code: string; name: string; active: boolean };
 
 // Customer detail (Detailed Design 5.3, FR-ADM-03/04): plan, trial, status, currency, payments,
@@ -212,6 +215,35 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
             ))}
           </tbody>
         </table>
+      </section>
+      <section className="card table-wrap" aria-labelledby="activity-h">
+        <h2 id="activity-h">Activity</h2>
+        {detail.activity === null ? (
+          <p className="muted">Staff activity is shown to Admins.</p>
+        ) : detail.activity.length === 0 ? (
+          <p className="muted">No staff actions on this customer yet.</p>
+        ) : (
+          <table data-testid="customer-activity">
+            <thead>
+              <tr>
+                <th scope="col">When (UTC)</th>
+                <th scope="col">Staff</th>
+                <th scope="col">Action</th>
+                <th scope="col">Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.activity.map((a) => (
+                <tr key={a.id}>
+                  <td>{utc(a.at)}</td>
+                  <td>{a.actor}</td>
+                  <td>{a.action}</td>
+                  <td>{a.reason || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
       {changing && (
         <PlanDialog

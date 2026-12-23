@@ -75,14 +75,16 @@ test("test_reconnect_refetches", async ({ page }) => {
   await page.route("**/api/v1/stream**", (route) =>
     attempts++ < 1 ? route.abort() : route.continue(),
   );
-  const firstLoad = page.waitForRequest((r) => r.url().includes("/api/v1/setups"));
+  // The ranked list only (not /setups/ended, added on Day 9).
+  const list = (url: string) => /\/api\/v1\/setups\?/.test(url);
+  const firstLoad = page.waitForRequest((r) => list(r.url()));
   await page.goto("/login");
   await page.getByLabel("Email").fill(proEmail);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await firstLoad;
   // The first stream attempt failed; when EventSource reconnects, the scanner refetches.
-  const refetch = await page.waitForRequest((r) => r.url().includes("/api/v1/setups"), {
+  const refetch = await page.waitForRequest((r) => list(r.url()), {
     timeout: 15_000,
   });
   expect(refetch.url()).toContain("/api/v1/setups");

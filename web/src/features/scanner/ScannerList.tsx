@@ -67,6 +67,8 @@ export function ScannerList({ rows, delayed, timeZone, selectedId, onOpen, onRes
               data-testid="setup-row"
               data-setup-id={row.id}
               aria-current={row.id === selectedId ? "true" : undefined}
+              aria-describedby={`row-${row.id}-patterns row-${row.id}-meta`}
+              aria-label={`${row.display_name} ${row.direction === "bull" ? "bullish" : "bearish"} ${row.timeframe.toUpperCase()} setup, score ${row.combined}${row.high_quality ? ", high quality" : ""}${row.counter_trend ? ", counter-trend" : ""}${delayed.includes(row.instrument) ? ", data delayed" : ""}`}
               onClick={() => onOpen(row)}
             >
               <span className="setup-row__score" data-testid="row-combined">
@@ -95,14 +97,14 @@ export function ScannerList({ rows, delayed, timeZone, selectedId, onOpen, onRes
                   </span>
                 )}
               </span>
-              <span className="setup-row__patterns">
+              <span className="setup-row__patterns" id={`row-${row.id}-patterns`}>
                 {row.patterns.map((p) => (
                   <span key={p} className="pattern">
                     {PATTERN_LABELS[p] ?? p.toUpperCase()}
                   </span>
                 ))}
               </span>
-              <span className="setup-row__meta">
+              <span className="setup-row__meta" id={`row-${row.id}-meta`}>
                 <span title="Quality">Q {row.q}</span> · <span title="Context">C {row.c}</span> ·{" "}
                 {status(row.status)}, {formatTime(row.confirm_time, timeZone)}
               </span>

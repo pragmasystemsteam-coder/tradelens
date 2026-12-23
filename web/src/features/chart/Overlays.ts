@@ -17,6 +17,7 @@ import type {
 import type { ChartPalette } from "@/lib/theme";
 import { toUnixSeconds } from "@/lib/time";
 import type { ChartPayload } from "@/lib/types";
+import { liquidityLabel, placeLabels } from "./labels";
 
 export type Layers = {
   structure: boolean;
@@ -213,7 +214,7 @@ export class OverlayPrimitive implements ISeriesPrimitive<Time> {
           y: yy,
           color,
           dash: lv.status === "ended",
-          label: lv.kinds[0] ?? "",
+          label: lv.status === "ended" ? "" : liquidityLabel(lv.kinds),
         });
       }
     }
@@ -228,7 +229,7 @@ export class OverlayPrimitive implements ISeriesPrimitive<Time> {
           y: yy,
           color: rgba(this.rgb.muted, 0.9 * other),
           dash: true,
-          label: "provisional",
+          label: "Provisional",
         });
       }
     }
@@ -290,7 +291,14 @@ export class OverlayPrimitive implements ISeriesPrimitive<Time> {
             }
           }
           ctx.font = "10px sans-serif";
-          for (const s of segments) {
+          const show = placeLabels(
+            segments.map((s) => ({
+              x: s.x1 + 2,
+              y: s.label ? s.y - 3 : -1e9,
+              width: s.label ? ctx.measureText(s.label).width : 0,
+            })),
+          );
+          segments.forEach((s, i) => {
             ctx.strokeStyle = s.color;
             ctx.lineWidth = 1;
             ctx.setLineDash(s.dash ? [5, 4] : []);
@@ -298,9 +306,11 @@ export class OverlayPrimitive implements ISeriesPrimitive<Time> {
             ctx.moveTo(s.x1, s.y);
             ctx.lineTo(s.x2, s.y);
             ctx.stroke();
-            ctx.fillStyle = s.color;
-            ctx.fillText(s.label, s.x1 + 2, s.y - 3);
-          }
+            if (s.label && show[i]) {
+              ctx.fillStyle = s.color;
+              ctx.fillText(s.label, s.x1 + 2, s.y - 3);
+            }
+          });
           ctx.setLineDash([]);
         });
       },

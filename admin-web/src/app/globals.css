@@ -553,3 +553,19 @@ textarea {
   width: 100%;
   height: 10px;
 }
+
+/* Day 9 (report UI-08): a wide table scrolls inside its panel instead of stretching it. */
+.panel > *,
+.card > * {
+  min-width: 0;
+}
+.table--compact {
+  font-size: 0.84rem;
+}
+.table--compact th {
+  white-space: normal;
+  padding: var(--s2);
+}
+.table--compact td {
+  padding: var(--s2);
+}

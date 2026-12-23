@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import { LockBadge } from "@/components/ui/ProLock";
@@ -71,6 +72,7 @@ export function Filters({
   countsLabel,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const [lockedHint, setLockedHint] = useState<string | null>(null);
   const moreId = useId();
   const set = <K extends keyof ScannerFilters>(key: K, v: ScannerFilters[K]) =>
     onChange({ ...value, [key]: v });
@@ -84,7 +86,7 @@ export function Filters({
               key={d}
               type="button"
               role="tab"
-              aria-selected={value.direction === d}
+              aria-selected={value.direction === d ? "true" : "false"}
               className={`tab tab--${d}${value.direction === d ? " tab--on" : ""}`}
               onClick={() => set("direction", d)}
             >
@@ -132,16 +134,30 @@ export function Filters({
               <button
                 key={a.value}
                 type="button"
-                className={value.assetClass === a.value ? "chip chip--on" : "chip"}
+                className={`chip${value.assetClass === a.value ? " chip--on" : ""}${locked ? " chip--locked" : ""}`}
                 aria-pressed={value.assetClass === a.value}
-                disabled={locked}
+                aria-disabled={locked || undefined}
+                aria-label={locked ? `${a.label} (Pro only)` : undefined}
+                title={locked ? `${a.label} are on Pro. Upgrade to scan them.` : undefined}
                 data-testid={`asset-${a.value}`}
-                onClick={() => set("assetClass", a.value)}
+                onClick={() =>
+                  locked
+                    ? setLockedHint((cur) => (cur === a.label ? null : a.label))
+                    : set("assetClass", a.value)
+                }
               >
                 {a.label} {locked && <LockBadge />}
               </button>
             );
           })}
+          {lockedHint && (
+            <p className="chip-hint" role="status" data-testid="asset-upgrade">
+              {lockedHint} are on Pro.{" "}
+              <Link href="/upgrade" className="link">
+                See Pro
+              </Link>
+            </p>
+          )}
         </fieldset>
       </div>
       <div className="filters__more" id={moreId} data-open={open ? "" : undefined}>
@@ -173,7 +189,12 @@ export function Filters({
                   className={on ? "chip chip--on" : "chip"}
                   aria-pressed={on}
                   data-pattern={p}
-                  title={countsLabel}
+                  aria-label={
+                    counts
+                      ? `${label}: ${counts[p] ?? 0} (${(countsLabel ?? "setups in this list").toLowerCase()})`
+                      : label
+                  }
+                  title={counts ? `${countsLabel}: ${counts[p] ?? 0}` : undefined}
                   onClick={() =>
                     set(
                       "patterns",

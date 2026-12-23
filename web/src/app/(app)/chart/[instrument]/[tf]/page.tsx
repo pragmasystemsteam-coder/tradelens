@@ -18,6 +18,11 @@ type Props = {
   }>;
 };
 
+export async function generateMetadata({ params }: Pick<Props, "params">) {
+  const { instrument, tf } = await params;
+  return { title: `${instrument.replace("_", "/")} ${tf.toUpperCase()} chart · TradeLens` };
+}
+
 // From 1,024 px the scanner and chart sit side by side, from 1,366 px the setup panel too.
 export default async function Page({ params, searchParams }: Props) {
   const { instrument, tf } = await params;

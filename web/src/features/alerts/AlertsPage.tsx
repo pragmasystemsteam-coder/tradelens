@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useMe } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LockIcon } from "@/components/ui/Icons";
 import { api, ApiError } from "@/lib/api";
 import { TIMEFRAME_LABELS } from "@/lib/time";
@@ -79,6 +80,7 @@ export function AlertsPage() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<AlertRule | null>(null);
 
   const load = useCallback(async () => {
     setList(await api<AlertList>("/alerts"));
@@ -219,7 +221,8 @@ export function AlertsPage() {
                             {directionLabel(rule.direction)}
                             {rule.profile
                               ? ` · profile “${rule.profile.name}” v${rule.profile.version}`
-                              : ` · cooldown ${rule.cooldown_minutes} min`}
+                              : ""}
+                            {` · cooldown ${rule.cooldown_minutes} min`}
                           </span>
                         </td>
                         <td>{rule.instruments.map((c) => names[c] ?? c).join(", ")}</td>
@@ -254,7 +257,7 @@ export function AlertsPage() {
                               type="button"
                               className="button button--ghost-danger button--small"
                               aria-label={`Delete alert: ${title}`}
-                              onClick={() => void act(rule, null)}
+                              onClick={() => setDeleting(rule)}
                             >
                               Delete
                             </button>
@@ -423,6 +426,21 @@ export function AlertsPage() {
           </form>
         </aside>
       )}
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this alert?"
+        confirmLabel="Delete alert"
+        danger
+        onConfirm={() => {
+          const rule = deleting;
+          setDeleting(null);
+          if (rule) void act(rule, null);
+        }}
+        onCancel={() => setDeleting(null)}
+      >
+        {deleting ? templateName(deleting.template, deleting.min_score) : ""}. Its history stays in
+        Alert history. This cannot be undone.
+      </ConfirmDialog>
     </div>
   );
 }

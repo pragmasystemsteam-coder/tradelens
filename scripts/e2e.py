@@ -185,13 +185,35 @@ def seed_data() -> dict[str, str]:
                 " false, CAST(:f AS jsonb), :x, :z, :inv, 'confirmed', :t, :o, :t)"),
                 {"id": sid, "i": code, "a": asset, "h": rule.settings_hash, "v": rule.version,
                  "d": direction, "ev": event, "q": combined, "f": json.dumps(FACTORS),
-                 "z": zone["id"], "inv": far, "t": zone["confirm_time"], "o": zone["origin_time"],
+                 # Day 9: the scanner hides setups past their age limit, so date them recently.
+                 "z": zone["id"], "inv": far, "o": zone["origin_time"],
+                 "t": max(zone["confirm_time"], end - timedelta(hours=2)),
                  "x": "Synthetic E2E setup: break with displacement from a zone."})  # fmt: skip
             made.append(sid)
             conn.execute(text(
                 "UPDATE series_status SET status = 'ok', last_candle_time = :t,"
                 " last_checked_at = :t WHERE instrument = :i"),
                 {"t": rows[-1].open_time, "i": code})  # fmt: skip
+        # Day 9: one setup that reached its target 2 hours ago ("Recently ended").
+        conn.execute(text(
+            "INSERT INTO setups (id, instrument, asset_class, timeframe, profile, settings_hash,"
+            " rule_version, scoring_version, direction, break_event_id, break_type, patterns,"
+            " sessions, spread, q, c, combined, counter_trend, factors, explanation, ob_zone_id,"
+            " invalidation, status, status_time, origin_time, confirm_time)"
+            " SELECT :id, instrument, asset_class, timeframe, profile, settings_hash,"
+            " rule_version, scoring_version, direction, break_event_id, break_type, patterns,"
+            " sessions, spread, q, c, 58, counter_trend, factors, explanation, ob_zone_id,"
+            " invalidation, 'target_reached', :t, origin_time, confirm_time FROM setups"
+            " WHERE id = :src"),
+            {"id": secrets.token_hex(16), "src": made[0],
+             "t": end - timedelta(hours=2)})  # fmt: skip
+        # Day 9 specs sign in often: their own users keep the others under 5 sign-ins a minute.
+        create_account(conn, "day9free@e2e.test", "customer", hasher.hash(password))
+        create_manual_subscription(
+            conn,
+            create_account(conn, "day9pro@e2e.test", "customer", hasher.hash(password)),
+            "pro_monthly",
+        )
         for i in range(LOAD_USERS):
             create_account(conn, f"load{i}@e2e.test", "customer", hasher.hash(password))
         create_account(conn, "upgrade@e2e.test", "customer", hasher.hash(password))  # E2E-3
@@ -293,6 +315,8 @@ def main() -> int:
                    "APP_URL": f"http://localhost:{WEB_PORT}",
                    # every E2E sign-up comes from one IP; the 5/min limit has its own API test
                    "RATE_LIMIT_ANON_PER_IP_PER_MIN": "60",
+                   # every E2E sign-in comes from one IP too (the 20/min limit has an API test)
+                   "RATE_LIMIT_LOGIN_PER_IP_PER_MIN": "120",
                    # Day 7: fake Razorpay, a throwaway webhook secret, the admin app
                    "RAZORPAY_MODE": "test", "RAZORPAY_GATEWAY": "fake",
                    "RAZORPAY_WEBHOOK_SECRET_TEST": WEBHOOK_SECRET,

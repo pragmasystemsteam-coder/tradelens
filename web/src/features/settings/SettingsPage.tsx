@@ -3,6 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useMe } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ProLock } from "@/components/ui/ProLock";
 import { api, ApiError } from "@/lib/api";
 import { formatTime } from "@/lib/time";
@@ -39,6 +40,7 @@ export function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [move, setMove] = useState<MoveAsk | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [newName, setNewName] = useState("");
   const [newBase, setNewBase] = useState("default");
 
@@ -217,9 +219,10 @@ export function SettingsPage() {
             </ul>
             {(list?.limits.used ?? 0) < (list?.limits.max_profiles ?? 3) && (
               <form className="profiles__new" onSubmit={create}>
-                <label className="field">
+                <label className="field" htmlFor="new-profile-name">
                   New profile name
                   <input
+                    id="new-profile-name"
                     name="profile_name"
                     value={newName}
                     maxLength={60}
@@ -272,7 +275,9 @@ export function SettingsPage() {
                   <span className="badge badge--custom">Custom settings</span>
                   <span className="muted">
                     version {latest.version}
-                    {latest.linked_alerts ? ` · ${latest.linked_alerts} linked alerts` : ""}
+                    {latest.linked_alerts
+                      ? ` · ${latest.linked_alerts} linked ${latest.linked_alerts === 1 ? "alert" : "alerts"}`
+                      : ""}
                   </span>
                   <span className="ws-grow" />
                   <div className="segmented" role="group" aria-label="Editor mode">
@@ -341,7 +346,7 @@ export function SettingsPage() {
                   <button
                     type="button"
                     className="button button--ghost-danger"
-                    onClick={() => void remove()}
+                    onClick={() => setConfirmDelete(true)}
                   >
                     Delete profile
                   </button>
@@ -381,6 +386,20 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete “${detail?.name ?? "this profile"}”?`}
+        confirmLabel="Delete profile"
+        danger
+        onConfirm={() => {
+          setConfirmDelete(false);
+          void remove();
+        }}
+        onCancel={() => setConfirmDelete(false)}
+      >
+        All its versions are removed. Charts and watchlists using it go back to the official
+        settings. This cannot be undone.
+      </ConfirmDialog>
     </div>
   );
 }

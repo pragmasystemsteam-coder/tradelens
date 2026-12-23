@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/Icons";
 import { ThemeSwitch } from "@/components/ui/ThemeSwitch";
 import { api, ApiError } from "@/lib/api";
+import { beginLogout } from "@/lib/sse";
 import type { Me } from "@/lib/types";
 
 import { NotificationBell } from "./NotificationBell";
@@ -96,6 +97,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         router.replace(err.code === "session_ended" ? "/login?ended=1" : "/login");
         return;
       }
+      if (err instanceof ApiError && err.status === 429) {
+        // Busy minute (rate limit): try again shortly instead of staying on "Loading…".
+        setTimeout(() => void refresh(), 5000);
+        return;
+      }
       throw err;
     }
   }, [router]);
@@ -133,8 +139,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => setMenuOpen(false), [pathname]);
 
   async function signOut() {
+    // Close the live stream first: its `session.ended` for this logout is not an eviction.
+    beginLogout();
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-    router.replace("/login");
+    window.location.assign("/login"); // a fresh page: no stream or cached state survives
   }
 
   if (!me) return <div className="loading">Loading…</div>;

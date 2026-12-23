@@ -152,6 +152,11 @@ export function Pricing({ plans, forexPairs }: Props) {
               {saving > 0 && `, ${saving}% less than monthly`}
             </small>
           </div>
+          {!plans.payableCurrencies.includes(currency) && (
+            <p className="badge badge--warn lp-soon" data-testid="landing-coming-soon">
+              Online payment in {currency} coming soon. Prices are shown for reference.
+            </p>
+          )}
           <p className="muted">Commodities, full detail and room for more alerts.</p>
           <FeatureList items={features(plans.pro.limits, forexPairs)} />
           {founder && (

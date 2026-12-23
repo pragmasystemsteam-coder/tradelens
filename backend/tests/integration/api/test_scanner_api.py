@@ -271,3 +271,65 @@ def test_series_delayed_lists_only_entitled_instruments(db, data):
     finally:
         with db.begin() as conn:
             set_status(conn, "XAU_USD", "ok")
+
+
+# ---------------------------------------------------------------- Day 9: recently ended (issue 3)
+
+
+def test_recently_ended_lists_three_days_newest_first(db, pro, free):
+    with db.begin() as conn:
+        hit = insert_setup(conn, "GBP_USD", "1h", "bull", 75, status="target_reached",
+                           confirm_time=T0 - 30 * H, status_time=T0 - 2 * H)  # fmt: skip
+        old = insert_setup(conn, "XAU_USD", "4h", "bull", 66, status="aged_out",
+                           confirm_time=T0 - 170 * H, status_time=T0 - 30 * H)  # fmt: skip
+        stale = insert_setup(conn, "EUR_USD", "1h", "bear", 61, status="aged_out",
+                             confirm_time=T0 - 200 * H, status_time=T0 - 80 * H)  # fmt: skip
+    c, _ = pro
+    r = c.get("/api/v1/setups/ended")
+    assert r.status_code == 200, r.text
+    rows = r.json()["items"]
+    assert [x["id"] for x in rows] == [hit, old]  # 80 h ago is past the 3 days
+    assert (rows[0]["status"], rows[0]["ended_at"]) == ("target_reached", "2026-11-16T07:00:00Z")
+    assert {"instrument", "display_name", "timeframe", "direction", "combined",
+            "confirm_time"} <= set(rows[0])  # fmt: skip
+    assert stale not in [x["id"] for x in rows]
+    assert [x["id"] for x in c.get("/api/v1/setups", params={"limit": 200}).json()["items"]
+            if x["id"] in (hit, old)] == []  # fmt: skip
+    fc, _ = free
+    assert [x["id"] for x in fc.get("/api/v1/setups/ended").json()["items"]] == [hit]  # no Gold
+
+
+EXPLAINED = (
+    "Bullish BOS setup, combined 80 (Q 80, C 80). Met: A strong break with displacement (+25 of"
+    " 25). A sweep of 1.08000 came first (+20 of 20). The order block was not touched before"
+    " confirmation (+15 of 15). Room 2 ATR to liquidity (+15 of 15). Normal spread during the"
+    " London session (+5 of 5). The daily and 4H trends are bullish (+40 of 40). Missed: No fair"
+    " value gap in the move (0 of 20). The zone is not inside a higher-timeframe zone (0 of 30)."
+    " Price has not returned to the zone yet (0 of 30)."
+)
+
+
+def test_free_explanation_has_no_pro_numbers(db, free, pro, data):
+    """Issue 5: the server strips the higher-timeframe sentences for Free (not only the UI)."""
+    from sqlalchemy import text
+
+    with db.begin() as conn:
+        conn.execute(text("UPDATE setups SET explanation = :x WHERE id = :id"),
+                     {"x": EXPLAINED, "id": data["eur"]})  # fmt: skip
+    fc, _ = free
+    body = fc.get(f"/api/v1/setups/{data['eur']}").json()
+    assert "trend" not in body["explanation"] and "(+40 of 40)" not in body["explanation"]
+    assert "(0 of 30)" not in body["explanation"]
+    assert "A sweep of 1.08000 came first (+20 of 20)." in body["explanation"]
+    assert all(f["points"] is None for f in body["factors"] if f["score"] == "C")
+    pc, _ = pro
+    assert pc.get(f"/api/v1/setups/{data['eur']}").json()["explanation"] == EXPLAINED
+
+
+def test_overdue_setup_hidden_before_the_worker_ends_it(db, pro):
+    """Review fix: over a weekend no close runs, so the list also hides setups past the limit."""
+    with db.begin() as conn:
+        overdue = insert_setup(conn, "GBP_USD", "15m", "bull", 90, confirm_time=T0 - 13 * H)
+    c, _ = pro
+    got = ids_of(c.get("/api/v1/setups", params={"timeframe": "15m", "limit": 200}))
+    assert overdue not in got

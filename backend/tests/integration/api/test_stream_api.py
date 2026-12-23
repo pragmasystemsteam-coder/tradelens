@@ -56,3 +56,22 @@ def test_stream_opens_with_headers_and_retry(db):
         first = next(r.iter_text())
         assert first.startswith("retry: 3000")
         assert redis.zcard(f"sse:slots:{uid}") == 1
+
+
+TAB = "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b"
+
+
+def test_same_tab_reconnect_reuses_its_slot(db):
+    """Report issue 2: a tab whose stream is still counted can reopen it (no 429)."""
+    app, _, redis = make_app(db)
+    email, uid = new_user(db)
+    c = sign_in(app, email)
+    now = time.time()
+    redis.zadd(f"sse:slots:{uid}", {f"open{i}": now for i in range(5)})
+    redis.zadd(f"sse:slots:{uid}", {TAB: now})  # this tab's previous stream, not yet noticed
+    redis.set(f"sse:slot:{uid}:{TAB}", "oldconn")
+    with c.stream("GET", "/api/v1/stream", params={"topics": "scanner", "stream": TAB}) as r:
+        assert r.status_code == 200
+        assert redis.zcard(f"sse:slots:{uid}") == 6
+    r = c.get("/api/v1/stream", params={"topics": "scanner", "stream": "not-a-uuid"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "validation_error"

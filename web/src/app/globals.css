@@ -836,9 +836,22 @@ body:not(:has(.app-main)) .footer {
   border-color: var(--primary);
 }
 
-.chip:disabled {
+.chip:disabled,
+.chip--locked {
   border-style: dashed;
   cursor: not-allowed;
+}
+
+.chip--locked {
+  cursor: help;
+  color: var(--text-2);
+}
+
+.chip-hint {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-2);
 }
 
 /* Segmented control (direction, timeframes). */
@@ -2670,11 +2683,11 @@ body:not(:has(.app-main)) .footer {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .public-header__actions .button:not(.button--secondary) {
+  .public-header__actions .public-header__start {
     display: none;
   }
 
-  .public-header .theme-switch {
+  .public-header__actions > .theme-switch {
     display: none;
   }
 
@@ -4432,4 +4445,216 @@ body:not(:has(.app-main)) .footer {
   .note {
     grid-template-columns: 1fr;
   }
+}
+
+/* Day 9: setups that played out or aged out (scanner, under the ranked list). */
+.ended {
+  margin-top: var(--s5);
+  border-top: 1px solid var(--line);
+  padding-top: var(--s3);
+}
+
+.ended > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-2);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ended__list {
+  list-style: none;
+  margin: var(--s2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+}
+
+.ended__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: 8px var(--s3);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-m);
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 0.88rem;
+}
+
+.ended__row:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.ended__score {
+  font: 600 1rem/1 var(--font-display);
+  min-width: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ended__time {
+  margin-left: auto;
+}
+
+.badge--ended {
+  border-style: dashed;
+}
+
+/* Day 9: confirmation before a delete (components/ui/ConfirmDialog). */
+.confirm-dialog {
+  width: min(440px, calc(100vw - 2 * var(--s4)));
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-l);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: var(--shadow-2);
+}
+
+.confirm-dialog__inner {
+  padding: var(--s5);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(5, 10, 16, 0.6);
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.confirm-dialog__body {
+  color: var(--text-2);
+  font-size: 0.92rem;
+  margin-bottom: var(--s4);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s3);
+}
+
+.watchlist-main__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.watchlist-rename {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.field-error {
+  color: var(--bear);
+  font-size: 0.85rem;
+  margin: var(--s1) 0 0;
+}
+
+.wl-trend {
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.wl-trend--bull {
+  color: var(--bull);
+}
+
+.wl-trend--bear {
+  color: var(--bear);
+}
+
+/* Day 9: landing menu under 1,024 px (components/layout/PublicMenu). */
+.menu-button {
+  display: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.menu-drawer {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s4) max(16px, env(safe-area-inset-right, 0px)) var(--s5)
+    max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: var(--shadow-2);
+}
+
+.menu-drawer[hidden] {
+  display: none;
+}
+
+.menu-drawer nav {
+  display: grid;
+  gap: 2px;
+}
+
+.menu-drawer nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-m);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.menu-drawer nav a:hover {
+  background: var(--surface-2);
+}
+
+.menu-drawer__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 0 var(--s2);
+}
+
+@media (max-width: 1023px) {
+  .menu-button {
+    display: inline-grid;
+  }
+}
+
+@media (min-width: 1024px) {
+  .menu-drawer {
+    display: none;
+  }
+}
+
+/* Chart labels stay readable where they cross candles (hero "Fair value gap", report UI-03). */
+.hz-txt {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.lp-soon {
+  white-space: normal;
+  justify-self: start;
 }

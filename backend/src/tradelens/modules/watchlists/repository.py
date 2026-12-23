@@ -103,3 +103,39 @@ def add_item(conn: Connection, watchlist_id: str, instrument: str) -> None:
 def remove_item(conn: Connection, watchlist_id: str, instrument: str) -> None:
     """Remove an instrument (no-op when absent)."""
     conn.execute(REMOVE_ITEM, {"id": watchlist_id, "i": instrument})
+
+
+# Day 9 (client report issue 7): trend and zone status with the official settings. Read-only
+# over tables owned by analysis (series_state, zones, setups).
+OFFICIAL_SUMMARY = text(
+    "SELECT c.code AS instrument, st.trend_external AS trend,"
+    " (SELECT count(*) FROM zones z WHERE z.instrument = c.code AND z.timeframe = :tf"
+    "   AND z.settings_hash = :h"
+    "   AND z.state IN ('confirmed','touched','mitigated_50','filled')) AS active_zones"
+    " FROM unnest(CAST(:codes AS text[])) AS c(code)"
+    " LEFT JOIN series_state st ON st.instrument = c.code AND st.timeframe = :tf"
+    " AND st.settings_hash = :h"
+)
+SETUP_ZONE_STATES = text(
+    "SELECT s.id, z.state FROM setups s JOIN zones z ON z.id = s.primary_zone_id"
+    " WHERE s.id = ANY(CAST(:ids AS text[]))"
+)
+
+
+def official_summary(
+    conn: Connection, settings_hash: str, timeframe: str, codes: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Per instrument: external trend and active zones of the official series."""
+    if not codes:
+        return {}
+    rows = conn.execute(OFFICIAL_SUMMARY, {"h": settings_hash, "tf": timeframe, "codes": codes})
+    return {r.instrument: {"trend": r.trend or "neutral", "active_zones": int(r.active_zones)}
+            for r in rows}  # fmt: skip
+
+
+def setup_zone_states(conn: Connection, setup_ids: list[str]) -> dict[str, str]:
+    """The primary zone state of each setup."""
+    if not setup_ids:
+        return {}
+    rows = conn.execute(SETUP_ZONE_STATES, {"ids": setup_ids})
+    return {r.id.strip(): r.state for r in rows}

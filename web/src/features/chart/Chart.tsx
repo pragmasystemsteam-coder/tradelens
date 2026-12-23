@@ -397,6 +397,8 @@ export function Chart(props: Props) {
     chartRef.current?.applyOptions({ handleScroll: !drawing, handleScale: !drawing });
   }, [props.tool, version]);
 
+  // Report issue 12: a stale price (market closed, feed paused) is labelled "last", not "live".
+  const stale = payload.live_price?.stale ?? false;
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
@@ -409,9 +411,9 @@ export function Chart(props: Props) {
             color: palette?.primary ?? "#7cb0ff",
             lineStyle: LineStyle.Dotted,
             lineWidth: 1,
-            title: "live",
+            title: stale ? "last" : "live",
           });
-  }, [livePrice, payload.price_scale, palette, version]);
+  }, [livePrice, stale, payload.price_scale, palette, version]);
 
   // ---------------------------------------------------------------- pointer handling
   function local(e: ReactPointerEvent) {

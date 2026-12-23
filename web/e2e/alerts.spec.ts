@@ -90,6 +90,11 @@ test("E2E-5: an alert fires on a fake close: bell, toast, notification and e-mai
     .first()
     .getByRole("button", { name: /Delete alert/ })
     .click();
+  // Day 9 (report issue 11): a delete asks first.
+  const dialog = page.getByTestId("confirm-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("alert-row")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Delete alert" }).click();
   await expect(page.getByTestId("alert-row")).toHaveCount(0);
   await page.goto("/alerts/history");
   await expect(page.getByTestId("history-row").first()).toContainText("Deleted rule");

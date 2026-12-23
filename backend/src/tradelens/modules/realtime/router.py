@@ -22,6 +22,7 @@ from tradelens.modules.realtime.service import (
     acquire_stream,
     event_stream,
     keep_stream,
+    owns_slot,
     parse_topics,
     release_stream,
 )
@@ -38,18 +39,21 @@ async def stream(
     cfg: Annotated[AppConfig, Depends(get_config)],
     instruments: Annotated[Mapping[str, str], Depends(get_instrument_classes)],
     topics: Annotated[str, Query(max_length=1000)] = "",
+    stream_id: Annotated[str | None, Query(alias="stream", max_length=36)] = None,
 ) -> StreamingResponse:
     """Open a stream of ``scanner``, ``chart:{instrument}`` and ``price:{instrument}`` topics.
 
     ``data`` and ``user`` are always on. A refused topic answers before any stream opens.
+    ``stream`` is the browser tab's ID: a reconnect from the same tab reuses its slot.
     """
     channels = parse_topics(topics, instruments, viewer.limits, user_id=viewer.user_id)
-    slot = await acquire_stream(aredis, viewer.user_id, cfg.sse_max_streams)
+    slot = await acquire_stream(aredis, viewer.user_id, cfg.sse_max_streams,
+                                stream_id=stream_id)  # fmt: skip
     try:
         allowed = frozenset(c for c, a in instruments.items() if viewer.limits.allows_asset(a))
         spec = StreamSpec(viewer.user_id, viewer.session_id, channels, allowed,
                           throttle_s=cfg.sse_price_throttle_ms / 1000,
-                          ping_s=float(cfg.sse_ping_seconds))  # fmt: skip
+                          ping_s=float(cfg.sse_ping_seconds), slot=slot)  # fmt: skip
         pubsub = aredis.pubsub()
     except Exception:
         await release_stream(aredis, viewer.user_id, slot)
@@ -68,6 +72,7 @@ async def stream(
             async for chunk in event_stream(
                 pubsub, spec, disconnected=request.is_disconnected,
                 on_ping=lambda: keep_stream(aredis, viewer.user_id, slot),
+                owns=lambda: owns_slot(aredis, viewer.user_id, slot),
             ):  # fmt: skip
                 yield chunk
         finally:

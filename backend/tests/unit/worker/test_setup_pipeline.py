@@ -135,3 +135,39 @@ def test_zone_invalidated_removes_setup_from_scanner_cache():
     assert row["revs"][-1].reason == "zone_invalidated"
     assert analysis.load_open_setups("EUR_USD", H) == []
     assert FVG in analysis.zones  # the zones stay (history and charts)
+
+
+# ---------------------------------------------------------------- Day 9: ended setups (issue 3)
+
+
+def candle_1h(close, h, low):
+    from tradelens_engine.types import Candle
+
+    mid = (h + low) // 2
+    return Candle(close - HOUR, close, mid, h, low, mid, mid, mid)
+
+
+def test_target_reached_removes_setup_from_scanner_cache():
+    def second(store):
+        hit = [candle_1h(T + HOUR, 108_320, 108_150)]
+        return make_batch(first=False, last=T + HOUR, open_setups=open_setups(store),
+                          candles={"1h": hit})  # fmt: skip
+
+    job, analysis, redis = job_for(BatchProcessor(first, second))
+    job.run_once()
+    job.run_once()
+    assert cached(redis)["items"] == []
+    row = analysis.setups[SID]
+    assert (row["setup"].status, row["revs"][-1].reason) == ("target_reached", "target_reached")
+
+
+def test_processor_gives_open_setups_their_candles():
+    from tradelens.modules.analysis.process import setup_candles
+    from tradelens.modules.market_data.candles import StoredCandle
+
+    store = MemoryStore()
+    mk = lambda t, h: StoredCandle("EUR_USD", "1h", t, 1, h, 1, 1, 1, h, 1, 1, 1, h, 1, 1, "t")  # noqa: E731
+    store.add([mk(T - HOUR, 5), mk(T, 6), mk(T + HOUR, 7), mk(T + 2 * HOUR, 8)])
+    got = setup_candles(store, "EUR_USD", {"1h": T}, now=T + 2 * HOUR)
+    # after the break (opened at T or later) and closed by now
+    assert [c.h for c in got["1h"]] == [6, 7]
